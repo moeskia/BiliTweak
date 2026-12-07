@@ -67,16 +67,14 @@ if ($node) {
   if (-not (Test-Path $fallback)) { throw "node not found and dist\app.patch.asar missing; install Node.js or run build.ps1 -Asar" }
   Write-Host "[install] node not found; using prebuilt dist\app.patch.asar"
   Copy-Item $fallback $patch -Force
+  # asar-patch.js writes stamp.bin itself; without node, fingerprint the *installed* asar here:
+  # uint64 size, uint64 FILETIME (UTC, 100ns since 1601)
+  $fi = [IO.FileInfo]$asar
+  $stamp = New-Object byte[] 16
+  [BitConverter]::GetBytes([uint64]$fi.Length).CopyTo($stamp, 0)
+  [BitConverter]::GetBytes([uint64]$fi.LastWriteTimeUtc.ToFileTimeUtc()).CopyTo($stamp, 8)
+  [IO.File]::WriteAllBytes((Join-Path $DataDir "stamp.bin"), $stamp)
 }
-
-# stamp.bin: uint64 size, uint64 FILETIME (UTC, 100ns since 1601) of the *installed* asar
-$fi = [IO.FileInfo]$asar
-$size = [uint64]$fi.Length
-$fileTime = [uint64]$fi.LastWriteTimeUtc.ToFileTimeUtc()
-$stamp = New-Object byte[] 16
-[BitConverter]::GetBytes($size).CopyTo($stamp, 0)
-[BitConverter]::GetBytes($fileTime).CopyTo($stamp, 8)
-[IO.File]::WriteAllBytes((Join-Path $DataDir "stamp.bin"), $stamp)
 
 $dll = Join-Path $root "dist\version.dll"
 if (-not (Test-Path $dll)) {

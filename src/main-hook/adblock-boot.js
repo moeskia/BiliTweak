@@ -83,10 +83,6 @@
 
   let fontsCache = null;
 
-  function hexEncode(text) {
-    return Buffer.from(String(text), "utf8").toString("hex");
-  }
-
   function systemFonts() {
     if (fontsCache) return fontsCache;
     const families = new Set();
@@ -146,7 +142,7 @@
     fontsCache = Array.from(families)
       .sort(function (a, b) { return a.localeCompare(b, "zh-CN"); })
       .map(function (family) {
-        const id = "sysfont_" + hexEncode(family);
+        const id = "sysfont_" + Buffer.from(family, "utf8").toString("hex");
         return {
           id: id,
           name: family,
@@ -241,11 +237,9 @@
         if (typeof request === "string" && request.indexOf("electron-updater") !== -1 &&
             exportsValue && exportsValue.autoUpdater) {
           const au = exportsValue.autoUpdater;
-          const wrapped = {};
           for (const name of ["checkForUpdates", "checkForUpdatesAndNotify", "downloadUpdate"]) {
-            if (typeof au[name] === "function" && !wrapped[name]) {
+            if (typeof au[name] === "function") {
               const original = au[name].bind(au);
-              wrapped[name] = 1;
               au[name] = function () {
                 if (cfg.disableUpdate) {
                   log("updater call blocked:", name);
@@ -293,44 +287,53 @@
     return true;
   }
 
+  // Answers a call without the original listener; returns { value } or null.
+  function interceptCall(channel, args) {
+    if (cfg.disableUpdate && (channel === "update/checkForUpdate" || channel === "update/updatePatchNow")) {
+      log("update IPC blocked:", channel);
+      return { value: true };
+    }
+    if (channel === "store/getData" && args[0] === "biliadblock.settings") return { value: publicCfg() };
+    if (channel === "store/setData" && args[0] === "biliadblock.settings") return { value: applySettingsPayload(args[1]) };
+    if (channel === "config/getSystemFont" && cfg.systemFont) return { value: cfg.systemFont };
+    if (channel === "config/setSystemFont") {
+      const font = args[0];
+      if (isSysFont(font)) {
+        cfg.systemFont = font;
+        saveCfg();
+        broadcast("config/systemFontChange", {});
+        log("virtual font selected:", font.name);
+        return { value: true };
+      }
+      if (cfg.systemFont) {
+        cfg.systemFont = null;
+        saveCfg();
+      }
+    }
+    return null;
+  }
+
+  function resultTransform(channel) {
+    if (channel === "system/getFontsInfo") return augmentFonts;
+    const v = cfg.fakeVersion;
+    if (!v) return null;
+    if (channel === "app/version") {
+      return (r) => (r && typeof r === "object" ? Object.assign({}, r, { data: v }) : v);
+    }
+    if (channel === "app/getAppInfo") {
+      return (r) => (r && typeof r === "object" ? Object.assign({}, r, { version: v, install_version: v }) : r);
+    }
+    return null;
+  }
+
   function wrapAsyncHandler(channel, listener) {
-    return async function (event) {
-      const args = Array.prototype.slice.call(arguments, 1);
+    return async function (event, ...args) {
       try {
-        if (cfg.disableUpdate && (channel === "update/checkForUpdate" || channel === "update/updatePatchNow")) {
-          log("update IPC blocked:", channel);
-          return true;
-        }
-        if (channel === "config/setSystemFont") {
-          const font = args[0];
-          if (isSysFont(font)) {
-            cfg.systemFont = font;
-            saveCfg();
-            broadcast("config/systemFontChange", {});
-            log("virtual font selected:", font.name);
-            return true;
-          }
-          if (cfg.systemFont) {
-            cfg.systemFont = null;
-            saveCfg();
-          }
-        }
-        if (channel === "store/setData" && args[0] === "biliadblock.settings") {
-          return applySettingsPayload(args[1]);
-        }
-        let result = await listener.apply(this, [event].concat(args));
-        if (channel === "app/version" && cfg.fakeVersion) {
-          result = result && typeof result === "object" ? Object.assign({}, result, { data: cfg.fakeVersion }) : cfg.fakeVersion;
-        } else if (channel === "app/getAppInfo" && cfg.fakeVersion && result && typeof result === "object") {
-          result = Object.assign({}, result, { version: cfg.fakeVersion, install_version: cfg.fakeVersion });
-        } else if (channel === "system/getFontsInfo") {
-          result = augmentFonts(result);
-        } else if (channel === "config/getSystemFont" && cfg.systemFont) {
-          result = cfg.systemFont;
-        } else if (channel === "store/getData" && args[0] === "biliadblock.settings") {
-          result = publicCfg();
-        }
-        return result;
+        const hit = interceptCall(channel, args);
+        if (hit) return hit.value;
+        const result = await listener.apply(this, [event].concat(args));
+        const transform = resultTransform(channel);
+        return transform ? transform(result) : result;
       } catch (e) {
         log("ipc handler error:", channel, e && e.message);
         throw e;
@@ -341,72 +344,24 @@
   function runCaptured(listener, event, args, transform) {
     const proxied = new Proxy(event, {
       set(target, prop, value) {
-        if (prop === "returnValue") {
-          target.returnValue = transform ? transform(value) : value;
-          return true;
-        }
-        target[prop] = value;
+        target[prop] = prop === "returnValue" ? transform(value) : value;
         return true;
-      },
-      get(target, prop, receiver) {
-        return Reflect.get(target, prop, receiver);
       },
     });
     listener.apply(this, [proxied].concat(args));
   }
 
   function wrapSyncHandler(channel, listener) {
-    return function (event) {
-      const args = Array.prototype.slice.call(arguments, 1);
+    return function (event, ...args) {
       try {
-        if (cfg.disableUpdate && (channel === "update/checkForUpdate" || channel === "update/updatePatchNow")) {
-          log("update IPC blocked (sync):", channel);
-          event.returnValue = true;
+        const hit = interceptCall(channel, args);
+        if (hit) {
+          event.returnValue = hit.value;
           return;
         }
-        if (channel === "store/getData" && args[0] === "biliadblock.settings") {
-          event.returnValue = publicCfg();
-          return;
-        }
-        if (channel === "store/setData" && args[0] === "biliadblock.settings") {
-          event.returnValue = applySettingsPayload(args[1]);
-          return;
-        }
-        if (channel === "config/setSystemFont") {
-          const font = args[0];
-          if (isSysFont(font)) {
-            cfg.systemFont = font;
-            saveCfg();
-            broadcast("config/systemFontChange", {});
-            event.returnValue = true;
-            return;
-          }
-          if (cfg.systemFont) {
-            cfg.systemFont = null;
-            saveCfg();
-          }
-        }
-        if (channel === "config/getSystemFont" && cfg.systemFont) {
-          event.returnValue = cfg.systemFont;
-          return;
-        }
-        if (channel === "system/getFontsInfo") {
-          runCaptured(listener, event, args, augmentFonts);
-          return;
-        }
-        if (channel === "app/getAppInfo" && cfg.fakeVersion) {
-          runCaptured(listener, event, args, function (value) {
-            return value && typeof value === "object" ? Object.assign({}, value, { version: cfg.fakeVersion, install_version: cfg.fakeVersion }) : value;
-          });
-          return;
-        }
-        if (channel === "app/version" && cfg.fakeVersion) {
-          runCaptured(listener, event, args, function (value) {
-            return value && typeof value === "object" ? Object.assign({}, value, { data: cfg.fakeVersion }) : value;
-          });
-          return;
-        }
-        listener.apply(this, [event].concat(args));
+        const transform = resultTransform(channel);
+        if (transform) runCaptured(listener, event, args, transform);
+        else listener.apply(this, [event].concat(args));
       } catch (e) {
         log("ipc sync handler error:", channel, e && e.message);
       }
@@ -508,8 +463,3 @@
 
   log("boot installed, payload bytes:", source.length, "fonts:", systemFonts().length);
 })();
-
-
-
-
-

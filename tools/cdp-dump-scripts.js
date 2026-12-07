@@ -10,28 +10,12 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const PORT = Number(process.env.PORT || 9333);
+const { connect } = require("./cdp");
 const outDir = path.resolve(process.argv[2] || "analysis/scripts");
 
 async function main() {
-  const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-  const page = list.find((t) => t.type === "page" && /index\.html/.test(t.url));
-  if (!page) throw new Error("main page not found");
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  let id = 0;
-  const pending = new Map();
   const scripts = [];
-  const listeners = [];
-  ws.onmessage = (ev) => {
-    const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
-    for (const fn of listeners) fn(m);
-  };
-  await new Promise((r) => (ws.onopen = r));
-  const send = (method, params = {}) =>
-    new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
-
-  listeners.push((m) => {
+  const { send, close } = await connect((m) => {
     if (m.method === "Debugger.scriptParsed") scripts.push(m.params);
   });
 
@@ -64,6 +48,6 @@ async function main() {
   fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 1));
   console.log("saved", manifest.length, "scripts, bytes:", total, "->", outDir);
   for (const m of manifest) console.log(m.bytes.toString().padStart(9), m.url || "(inline)", "->", m.file);
-  ws.close();
+  close();
 }
 main().catch((e) => { console.error(e); process.exit(1); });

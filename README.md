@@ -51,6 +51,7 @@ src/dll/version.def              17 个 version.dll 导出别名
 src/main-hook/adblock-boot.js    main 进程：注入、字体、更新、版本、IPC 包装
 src/main-hook/adblock-inject.js  页面：广告过滤、侧栏、增强设置、字体应用
 tools/asar-patch.js              重建 app.asar（加两个 hook 文件 + 两行 require）
+tools/cdp.js                     cdp-*.js 共用的连接与 send
 tools/cdp-eval.js                验证用：在页面里执行 JS（MATCH 选择窗口）
 tools/cdp-screenshot.js          验证用：截指定窗口
 tools/cdp-console.js             验证用：抓页面异常
@@ -188,9 +189,3 @@ DLL 自动放弃重定向（客户端正常运行，增强失效）。重新执�
   `addScriptToEvaluateOnNewDocument failed: target closed while handling command`，
   来自一闪而过的 splash 窗口，不影响主窗口/播放器窗口的注入。
 - 伪装版本号不会改变更新源比较结果之外的任何文件；禁止更新默认关闭。
-
-
-
-
-
-

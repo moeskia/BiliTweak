@@ -53,15 +53,13 @@ function main() {
   const archive = parseAsar(src);
   const root = archive.header;
 
-  const readme = root.files && root.files["main"];
-  if (!readme || !readme.files || !readme.files["index.js"]) {
+  const mainDir = root.files && root.files["main"];
+  if (!mainDir || !mainDir.files || !mainDir.files["index.js"]) {
     throw new Error("unexpected asar layout: /main/index.js missing");
   }
 
   const boot = fs.readFileSync(path.join(hookDir, "adblock-boot.js"));
   const inject = fs.readFileSync(path.join(hookDir, "adblock-inject.js"));
-  const indexNode = readme.files["index.js"];
-  const originalIndex = readEntry(archive, indexNode);
 
   // Build a fresh tree: {files:{name: node}}, node = {files} or {size,offset|unpacked,executable}
   const dst = { files: {} };
@@ -75,7 +73,7 @@ function main() {
       entry.size = node.size;
       entry.unpacked = true;
     } else {
-      let data = node.data;
+      const data = node.data;
       entry.size = data.length;
       entry.offset = String(offset);
       chunks.push({ offset, data });
@@ -94,12 +92,11 @@ function main() {
         copyTree(child, dir, childPath);
         continue;
       }
-      let data;
       if (child.unpacked) {
         put(dstNode, name, { unpacked: true, size: child.size, executable: child.executable });
         continue;
       }
-      data = readEntry(archive, child);
+      let data = readEntry(archive, child);
       if (childPath === "/main/index.js") {
         data = Buffer.concat([Buffer.from('require("./adblock-boot.js");\n', "utf8"), data]);
       } else if (childPath === "/index.js") {
@@ -111,12 +108,8 @@ function main() {
 
   copyTree(root, dst, "");
 
-  if (dst.files.main && dst.files.main.files) {
-    put(dst.files.main, "adblock-boot.js", { data: boot });
-    put(dst.files.main, "adblock-inject.js", { data: inject });
-  } else {
-    throw new Error("unexpected asar layout: /main is not a directory");
-  }
+  put(dst.files.main, "adblock-boot.js", { data: boot });
+  put(dst.files.main, "adblock-inject.js", { data: inject });
 
   const json = Buffer.from(JSON.stringify(dst), "utf8");
   const paddedLen = (json.length + 3) & ~3;

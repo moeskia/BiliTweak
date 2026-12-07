@@ -26,10 +26,7 @@
   function scrub(j) {
     if (!j || typeof j !== "object") return false;
     let changed = false;
-    const containers = [];
-    if (j.data && typeof j.data === "object") containers.push(j.data);
-    containers.push(j);
-    for (const d of containers) {
+    for (const d of [j.data, j]) {
       if (!d || typeof d !== "object") continue;
       if (d.business_card) { d.business_card = null; changed = true; }
       for (const k of ["item", "items", "list"]) {
@@ -154,7 +151,9 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
 .bila-enhance .bila-dropdown-pop.open{display:block}
 .bila-enhance .bila-dropdown-pop .dropdown_select--option{padding:8px 16px;cursor:pointer}
 .bila-enhance .bila-dropdown-pop .dropdown_select--option:hover{background:rgba(128,128,128,.08)}
-.bila-enhance .bila-dropdown-pop .dropdown_select--option.is-active .dropdown_select--option-title{color:var(--brand_pink,#fb7299)}\nnav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-enhance-nav){color:var(--text2,#61666d)!important;font-weight:400!important}\nnav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-enhance-nav)::before{display:none!important}
+.bila-enhance .bila-dropdown-pop .dropdown_select--option.is-active .dropdown_select--option-title{color:var(--brand_pink,#fb7299)}
+nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-enhance-nav){color:var(--text2,#61666d)!important;font-weight:400!important}
+nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-enhance-nav)::before{display:none!important}
 `;
 
   function injectStyle() {
@@ -293,15 +292,18 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     } catch (e) {}
   }
 
-  function setFontStatus(sec, text) {
-    status(sec, "font-status", text || "");
+  function renderFontChoice(sec) {
+    const label = sec.querySelector('[data-bila="font-label"]');
+    if (label) label.textContent = sec.__bilaFontName || "系统默认";
+    sec.querySelectorAll("[data-bila-font-id]").forEach((node) => {
+      node.classList.toggle("is-active", node.getAttribute("data-bila-font-id") === sec.__bilaFontId);
+    });
   }
 
   function populateFonts(sec) {
     const btn = sec.querySelector('[data-bila="font-btn"]');
-    const label = sec.querySelector('[data-bila="font-label"]');
     const pop = sec.querySelector('[data-bila="font-pop"]');
-    if (!btn || !label || !pop) return;
+    if (!btn || !pop) return;
     const b = bridge();
     if (!b) return;
 
@@ -341,32 +343,25 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
       sec.__bilaFontId = current && current.id;
       sec.__bilaFontName = current && current.name;
       if (current && typeof current.dataFont === "string") expectedFontData = current.dataFont;
+      renderFontChoice(sec);
     }
-    label.textContent = sec.__bilaFontName || "系统默认";
-    pop.querySelectorAll("[data-bila-font-id]").forEach((node) => {
-      node.classList.toggle("is-active", node.getAttribute("data-bila-font-id") === sec.__bilaFontId);
-    });
   }
 
   async function selectFont(sec, font) {
     const b = bridge();
     if (!b) return;
-    setFontStatus(sec, "正在切换…");
+    status(sec, "font-status", "正在切换…");
     try {
       await b.callNative("config/setSystemFont", font);
       sec.__bilaFontId = font.id;
       sec.__bilaFontName = font.name || font.id;
       expectedFontData = font.dataFont || "";
-      const label = sec.querySelector('[data-bila="font-label"]');
-      if (label) label.textContent = font.name || font.id;
-      sec.querySelectorAll("[data-bila-font-id]").forEach((node) => {
-        node.classList.toggle("is-active", node.getAttribute("data-bila-font-id") === font.id);
-      });
-      setFontStatus(sec, "已切换：" + (font.name || font.id));
+      renderFontChoice(sec);
+      status(sec, "font-status", "已切换：" + sec.__bilaFontName);
       applyConfiguredFont(true);
       applyFontVar();
     } catch (e) {
-      setFontStatus(sec, "切换失败");
+      status(sec, "font-status", "切换失败");
     }
   }
 
@@ -409,12 +404,6 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     const input = sec.querySelector('[data-bila="fakever"]');
     const btn = sec.querySelector('[data-bila="save"]');
 
-    cb.addEventListener("change", () => {
-      cfg.disableUpdate = cb.checked;
-    });
-    input.addEventListener("input", () => {
-      cfg.fakeVersion = input.value.trim();
-    });
     btn.addEventListener("click", async () => {
       cfg.disableUpdate = cb.checked;
       cfg.fakeVersion = input.value.trim();
@@ -585,16 +574,3 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     }
   }, 200);
 })();
-
-
-
-
-
-
-
-
-
-
-
-
-
