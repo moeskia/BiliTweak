@@ -154,7 +154,7 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
 .bila-enhance .bila-dropdown-pop.open{display:block}
 .bila-enhance .bila-dropdown-pop .dropdown_select--option{padding:8px 16px;cursor:pointer}
 .bila-enhance .bila-dropdown-pop .dropdown_select--option:hover{background:rgba(128,128,128,.08)}
-.bila-enhance .bila-dropdown-pop .dropdown_select--option.is-active .dropdown_select--option-title{color:var(--brand_pink,#fb7299)}
+.bila-enhance .bila-dropdown-pop .dropdown_select--option.is-active .dropdown_select--option-title{color:var(--brand_pink,#fb7299)}\nnav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-enhance-nav){color:var(--text2,#61666d)!important;font-weight:400!important}\nnav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-enhance-nav)::before{display:none!important}
 `;
 
   function injectStyle() {
@@ -438,6 +438,24 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     } catch (e) {}
   }
 
+  function enforceSettingsActive() {
+    try {
+      const sec = document.querySelector(".bila-enhance");
+      const nav = document.querySelector("nav.settings_catalog");
+      const btn = nav && nav.querySelector(".bila-enhance-nav");
+      const scroller = document.querySelector(".settings_content");
+      const theme = document.querySelector(".theme-item");
+      if (!sec || !nav || !btn || !scroller || !theme) return;
+      const ours = scroller.scrollTop + 80 < theme.offsetTop;
+      if (ours) {
+        nav.classList.add("bila-ours-active");
+        if (!btn.classList.contains("active")) btn.classList.add("active");
+      } else {
+        nav.classList.remove("bila-ours-active");
+        btn.classList.remove("active");
+      }
+    } catch (e) {}
+  }
   function ensureSettings() {
     if (location.hash.indexOf("/page/settings") === -1) return;
     const padding = document.querySelector(".settings_content--padding");
@@ -468,15 +486,15 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
       btn.textContent = "增强设置";
       btn.addEventListener("click", () => {
         try {
-          nav.querySelectorAll(".settings_catalog--item").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          sec.scrollIntoView({ behavior: "smooth", block: "start" });
+          const scroller = document.querySelector(".settings_content");
+          if (scroller) scroller.scrollTo({ top: Math.max(sec.offsetTop - 60, 0), behavior: "auto" });
+          setTimeout(enforceSettingsActive, 30);
         } catch (e) {}
       });
       nav.insertBefore(btn, nav.firstElementChild);
-      nav.addEventListener("click", (event) => {
-        if (!btn.contains(event.target)) btn.classList.remove("active");
-      }, true);
+      nav.addEventListener("click", () => setTimeout(enforceSettingsActive, 0), true);
+      const scroller = document.querySelector(".settings_content");
+      if (scroller) scroller.addEventListener("scroll", () => setTimeout(enforceSettingsActive, 0), true);
     }
   }
 
@@ -486,6 +504,7 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
   function tick() {
     fixSidebar();
     ensureSettings();
+    enforceSettingsActive();
     removeNativeFontBlock();
     applyConfiguredFont();
     applyFontVar();
@@ -534,5 +553,11 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     }
   }, 200);
 })();
+
+
+
+
+
+
 
 

@@ -160,7 +160,10 @@ DLL 自动放弃重定向（客户端正常运行，增强失效）。重新执�
 - **同步 IPC 改写**：Electron 的 `ipcMain.on` 处理 `sendSync`，必须在监听器设置
   `event.returnValue` 的瞬间完成转换；这里用 Proxy 在 set 陷阱里直接写入真实 event，
   否则会丢回复或死锁。
-- **伪装版本与更新检测**：`electron-updater` 的 `ElectronAppAdapter.version` 每次读
+- **导航高亮**：增强设置按钮是后注入的，不在 Vue 的 settings catalog 列表里。
+  这里按滚动位置自行判断当前区块（进入设置页顶部即视为增强设置，滚动到“常规设置”标题后才切回）：命中增强设置时给 `nav.settings_catalog` 加
+  `bila-ours-active`，用 CSS 把“常规设置”恢复为未选中样式（`--text2` 灰、字重 400、隐藏左侧竖条）；离开后移除该 class，
+  完全交还原生高亮，避免截图里两个导航项同时高亮。- **伪装版本与更新检测**：`electron-updater` 的 `ElectronAppAdapter.version` 每次读
   `app.getVersion()`，而 `AppUpdater` 在构造时把 `currentVersion` 缓存成 `SemVer` 对象。
   这里同时做两件事：覆盖 `app.getVersion()` 返回伪装值；在 updater 实例创建或设置变化时
   把 `currentVersion` 同步为伪装版本字符串（该客户端 UpdateService 要求字符串，
@@ -185,6 +188,9 @@ DLL 自动放弃重定向（客户端正常运行，增强失效）。重新执�
   `addScriptToEvaluateOnNewDocument failed: target closed while handling command`，
   来自一闪而过的 splash 窗口，不影响主窗口/播放器窗口的注入。
 - 伪装版本号不会改变更新源比较结果之外的任何文件；禁止更新默认关闭。
+
+
+
 
 
 
