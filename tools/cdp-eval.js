@@ -27,7 +27,7 @@ async function main() {
     new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
   const r = await Promise.race([
     send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true, userGesture: true }),
-    new Promise((_, reject) => setTimeout(() => reject(new Error("CDP evaluate timeout")), 8000)),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("CDP evaluate timeout")), 30000)),
   ]);
   if (r.result && r.result.exceptionDetails) {
     console.error(r.result.exceptionDetails.exception && r.result.exceptionDetails.exception.description || r.result.exceptionDetails.text);

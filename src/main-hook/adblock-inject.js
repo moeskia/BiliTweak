@@ -267,15 +267,19 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     } catch (e) {}
   }
 
-  function applyConfiguredFont() {
+  let expectedFontData = null;
+
+  function applyConfiguredFont(force) {
     try {
-      const b = bridge();
-      if (!b) return;
-      const cur = b.callNativeSync("config/getSystemFont");
-      const df = cur && cur.dataFont;
-      if (typeof df === "string" && df.indexOf("sysfont_") === 0 &&
-          document.documentElement.getAttribute("data-font") !== df) {
-        document.documentElement.setAttribute("data-font", df);
+      if (expectedFontData === null || force) {
+        const b = bridge();
+        if (!b) return;
+        const cur = b.callNativeSync("config/getSystemFont");
+        expectedFontData = cur && typeof cur.dataFont === "string" ? cur.dataFont : "";
+      }
+      if (expectedFontData && expectedFontData.indexOf("sysfont_") === 0 &&
+          document.documentElement.getAttribute("data-font") !== expectedFontData) {
+        document.documentElement.setAttribute("data-font", expectedFontData);
       }
     } catch (e) {}
   }
@@ -331,12 +335,16 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
       }, true);
     }
 
-    let current = null;
-    try { current = b.callNativeSync("config/getSystemFont") || null; } catch (e) {}
-    const id = current && current.id;
-    label.textContent = (current && current.name) || "系统默认";
+    if (sec.__bilaFontId === undefined) {
+      let current = null;
+      try { current = b.callNativeSync("config/getSystemFont") || null; } catch (e) {}
+      sec.__bilaFontId = current && current.id;
+      sec.__bilaFontName = current && current.name;
+      if (current && typeof current.dataFont === "string") expectedFontData = current.dataFont;
+    }
+    label.textContent = sec.__bilaFontName || "系统默认";
     pop.querySelectorAll("[data-bila-font-id]").forEach((node) => {
-      node.classList.toggle("is-active", node.getAttribute("data-bila-font-id") === id);
+      node.classList.toggle("is-active", node.getAttribute("data-bila-font-id") === sec.__bilaFontId);
     });
   }
 
@@ -346,13 +354,16 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     setFontStatus(sec, "正在切换…");
     try {
       await b.callNative("config/setSystemFont", font);
+      sec.__bilaFontId = font.id;
+      sec.__bilaFontName = font.name || font.id;
+      expectedFontData = font.dataFont || "";
       const label = sec.querySelector('[data-bila="font-label"]');
       if (label) label.textContent = font.name || font.id;
       sec.querySelectorAll("[data-bila-font-id]").forEach((node) => {
         node.classList.toggle("is-active", node.getAttribute("data-bila-font-id") === font.id);
       });
       setFontStatus(sec, "已切换：" + (font.name || font.id));
-      applyConfiguredFont();
+      applyConfiguredFont(true);
       applyFontVar();
     } catch (e) {
       setFontStatus(sec, "切换失败");
@@ -471,7 +482,10 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
 
     const login = padding.querySelector(".settings_content--item.login-item");
     if (login && login.parentElement === padding) {
-      if (sec.previousElementSibling !== login) padding.insertBefore(sec, login.nextSibling);
+      const prev = sec.previousElementSibling;
+      // compare by class, not identity: Vue may recreate the login node, and moving
+      // the section then would cancel an in-flight smooth scroll.
+      if (!prev || !prev.classList.contains("login-item")) padding.insertBefore(sec, login.nextSibling);
     } else if (sec.parentElement !== padding || sec !== padding.firstElementChild) {
       padding.insertBefore(sec, padding.firstElementChild);
     }
@@ -493,14 +507,32 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
       });
       nav.insertBefore(btn, nav.firstElementChild);
       nav.addEventListener("click", () => setTimeout(enforceSettingsActive, 0), true);
+      // The native "常规设置" anchor points at .login-item (the personal-info block),
+      // which is already at scrollTop 0; with 增强设置 inserted above it the click looks
+      // like a no-op. Re-anchor it to the actual 常规设置 heading.
+      nav.addEventListener("click", (event) => {
+        const item = event.target && event.target.closest && event.target.closest(".settings_catalog--item");
+        if (!item || item.classList.contains("bila-enhance-nav")) return;
+        if ((item.textContent || "").trim() !== "常规设置") return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const scroller = document.querySelector(".settings_content");
+        const theme = document.querySelector(".theme-item");
+        if (scroller && theme) {
+          scroller.scrollTo({ top: Math.max(theme.offsetTop - 60, 0), behavior: "smooth" });
+        }
+        setTimeout(enforceSettingsActive, 120);
+        setTimeout(enforceSettingsActive, 400);
+      }, true);
       const scroller = document.querySelector(".settings_content");
-      if (scroller) scroller.addEventListener("scroll", () => setTimeout(enforceSettingsActive, 0), true);
+      if (scroller) scroller.addEventListener("scroll", () => { scrollQuietUntil = Date.now() + 700; setTimeout(enforceSettingsActive, 0); }, true);
     }
   }
 
   /* ------------------------------------------------------------------ driver */
 
   let scheduled = false;
+  let scrollQuietUntil = 0;
   function tick() {
     fixSidebar();
     ensureSettings();
@@ -517,7 +549,7 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
   }
 
   // coarse fallback: rAF/mutations can be throttled while the window is hidden
-  setInterval(() => { try { tick(); } catch (e) {} }, 1500);
+  setInterval(() => { if (Date.now() < scrollQuietUntil) return; try { tick(); } catch (e) {} }, 1500);
 
   function start() {
     readCfg();
@@ -553,6 +585,10 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     }
   }, 200);
 })();
+
+
+
+
 
 
 
