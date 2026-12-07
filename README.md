@@ -21,8 +21,8 @@
      选中即写入配置并全局生效；常规设置里原有的字体设置已移除，只保留增强设置里的这一处
    - 禁止自动更新：拦截 `update/checkForUpdate`、`update/updatePatchNow`，
      并包住 `electron-updater` 的 `checkForUpdates` / `downloadUpdate` / `quitAndInstall`
-   - 伪装版本号：留空用真实版本；填写后 `app/version`、`app/getAppInfo.version`、
-     关于页“当前版本”都显示伪装的版本
+   - 伪装版本号：留空用真实版本；填写后 `app/version`、`app/getAppInfo.version`、`install_version`、
+     关于页“当前版本”都显示伪装的版本；同时覆盖 `app.getVersion()` 和 electron-updater 的 `currentVersion`，更新检测会按伪装版本比较（例如 9.9.9 时日志为 `Update for version 9.9.9 is not available`）
 
 截图：`docs/home-installed.png`（首页无广告）、`docs/settings-enhance-v2.png`
 （增强设置的实际样式，截图为测试值：Times New Roman；下拉展开样式见 `docs/settings-enhance-dropdown.png`；
@@ -160,6 +160,13 @@ DLL 自动放弃重定向（客户端正常运行，增强失效）。重新执�
 - **同步 IPC 改写**：Electron 的 `ipcMain.on` 处理 `sendSync`，必须在监听器设置
   `event.returnValue` 的瞬间完成转换；这里用 Proxy 在 set 陷阱里直接写入真实 event，
   否则会丢回复或死锁。
+- **伪装版本与更新检测**：`electron-updater` 的 `ElectronAppAdapter.version` 每次读
+  `app.getVersion()`，而 `AppUpdater` 在构造时把 `currentVersion` 缓存成 `SemVer` 对象。
+  这里同时做两件事：覆盖 `app.getVersion()` 返回伪装值；在 updater 实例创建或设置变化时
+  把 `currentVersion` 同步为伪装版本字符串（该客户端 UpdateService 要求字符串，
+  传 SemVer 对象会报 `Invalid version. Must be a string`）。因此伪装成高于线上的版本
+  （如 9.9.9）后，无论启动自动检查还是手动“检查更新”，都只会得到“not available”，
+  不再弹新版本提示。非法的 semver 字符串会被更新比较忽略（仍用于界面显示）。
 - **字体枚举**：优先 `powershell.exe` + `System.Drawing.Text.InstalledFontCollection`
   枚举真实字体族（中文名正确，含 `Arial Black`、`Times New Roman` 这类带空格的名字），
   失败才回退 `reg.exe`。此前用注册表值名会把 `Arial Bold` 等样式变体当成字体族，
@@ -178,5 +185,6 @@ DLL 自动放弃重定向（客户端正常运行，增强失效）。重新执�
   `addScriptToEvaluateOnNewDocument failed: target closed while handling command`，
   来自一闪而过的 splash 窗口，不影响主窗口/播放器窗口的注入。
 - 伪装版本号不会改变更新源比较结果之外的任何文件；禁止更新默认关闭。
+
 
 
