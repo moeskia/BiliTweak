@@ -13,7 +13,8 @@ const out = process.argv[2] || "home.png";
 
 async function main() {
   const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-  const page = list.find((t) => t.type === "page" && /index\.html/.test(t.url)) || list[0];
+  const match = new RegExp(process.env.MATCH || "index\\.html");
+  const page = list.find((t) => t.type === "page" && match.test(t.url)) || list[0];
   if (!page) throw new Error("no debuggable page");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   let id = 0;

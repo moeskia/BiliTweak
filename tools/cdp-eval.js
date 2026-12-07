@@ -12,7 +12,8 @@ const expr = process.argv.slice(2).join(" ") || "1+1";
 
 async function main() {
   const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-  const page = list.find((t) => t.type === "page" && /index\.html/.test(t.url)) || list[0];
+  const match = new RegExp(process.env.MATCH || "index\\.html");
+  const page = list.find((t) => t.type === "page" && match.test(t.url)) || list[0];
   if (!page) throw new Error("no debuggable page");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   let id = 0;
@@ -24,7 +25,10 @@ async function main() {
   await new Promise((r) => (ws.onopen = r));
   const send = (method, params = {}) =>
     new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
-  const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true, userGesture: true });
+  const r = await Promise.race([
+    send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true, userGesture: true }),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("CDP evaluate timeout")), 8000)),
+  ]);
   if (r.result && r.result.exceptionDetails) {
     console.error(r.result.exceptionDetails.exception && r.result.exceptionDetails.exception.description || r.result.exceptionDetails.text);
     process.exitCode = 1;
