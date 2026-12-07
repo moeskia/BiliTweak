@@ -1,0 +1,121 @@
+#requires -Version 7.0
+<#
+  install.ps1 — install the version.dll ad-block loader for 哔哩哔哩 PC client.
+
+  What it does:
+    1. rebuilds resources\app.asar into %LOCALAPPDATA%\BiliAdBlock\app.patch.asar
+       (with /main/adblock-boot.js + /main/adblock-inject.js, and a one-line
+        require() prepended to /index.js and /main/index.js)
+    2. writes %LOCALAPPDATA%\BiliAdBlock\stamp.bin (size + FILETIME of the installed asar)
+    3. copies version.dll into the application directory
+
+  The original app.asar is never modified. After an app update the fingerprint no
+  longer matches, the loader falls back to the stock archive, and ads come back:
+  simply run this script again.
+
+  Examples:
+    pwsh -File install.ps1
+    pwsh -File install.ps1 -InstallDir "D:\apps\bilibili"
+#>
+param(
+  [string]$InstallDir = "C:\Program Files\bilibili",
+  [string]$DataDir = "",
+  [switch]$NoElevate
+)
+
+$ErrorActionPreference = "Stop"
+$root = $PSScriptRoot
+
+if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA "BiliAdBlock" }
+
+function Test-Admin {
+  $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+  (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+if (-not (Test-Admin)) {
+  if (-not $NoElevate) {
+    Write-Host "[install] elevating..."
+    $argLine = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -InstallDir "{1}" -DataDir "{2}" -NoElevate' -f `
+      $PSCommandPath, $InstallDir, $DataDir
+    Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs -ArgumentList $argLine
+    return
+  }
+  Write-Host "[install] not elevated; the install directory must already be writable"
+}
+
+$exe = Join-Path $InstallDir "哔哩哔哩.exe"
+$asar = Join-Path $InstallDir "resources\app.asar"
+if (-not (Test-Path $exe)) { throw "client exe not found: $exe" }
+if (-not (Test-Path $asar)) { throw "app.asar not found: $asar" }
+
+Write-Host "[install] stopping the client"
+Get-Process -Name "哔哩哔哩" -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Seconds 2
+
+New-Item -ItemType Directory -Force $DataDir | Out-Null         # may live in another user's profile
+$patch = Join-Path $DataDir "app.patch.asar"
+
+$node = Get-Command node -ErrorAction SilentlyContinue
+if ($node) {
+  Write-Host "[install] building patched asar -> $patch"
+  & $node.Source (Join-Path $root "tools\asar-patch.js") --src $asar --out $patch
+  if ($LASTEXITCODE -ne 0) { throw "asar-patch.js failed" }
+} else {
+  $fallback = Join-Path $root "dist\app.patch.asar"
+  if (-not (Test-Path $fallback)) { throw "node not found and dist\app.patch.asar missing; install Node.js or run build.ps1 -Asar" }
+  Write-Host "[install] node not found; using prebuilt dist\app.patch.asar"
+  Copy-Item $fallback $patch -Force
+}
+
+# stamp.bin: uint64 size, uint64 FILETIME (UTC, 100ns since 1601) of the *installed* asar
+$fi = [IO.FileInfo]$asar
+$size = [uint64]$fi.Length
+$fileTime = [uint64]$fi.LastWriteTimeUtc.ToFileTimeUtc()
+$stamp = New-Object byte[] 16
+[BitConverter]::GetBytes($size).CopyTo($stamp, 0)
+[BitConverter]::GetBytes($fileTime).CopyTo($stamp, 8)
+[IO.File]::WriteAllBytes((Join-Path $DataDir "stamp.bin"), $stamp)
+
+$dll = Join-Path $root "dist\version.dll"
+if (-not (Test-Path $dll)) {
+  $alt = Join-Path $root "out\version.dll"
+  if (Test-Path $alt) { $dll = $alt } else { throw "version.dll not built; run build.ps1 first" }
+}
+function Test-BiliDll([string]$Path) {
+  if (-not (Test-Path $Path)) { return $false }
+  try {
+    $s = [IO.File]::ReadAllText($Path, [Text.Encoding]::Unicode)
+    if ($s.Contains("BiliAdBlock")) { return $true }
+  } catch {}
+  try {
+    $s = [IO.File]::ReadAllText($Path, [Text.Encoding]::ASCII)
+    return $s.Contains("BiliAdBlock")
+  } catch { return $false }
+}
+
+$targetDll = Join-Path $InstallDir "version.dll"
+$targetBak = "$targetDll.bak"
+if (Test-Path $targetBak) {
+  if (Test-BiliDll $targetBak) {
+    Remove-Item $targetBak -Force
+  } else {
+    Write-Host "[install] keeping existing foreign version.dll.bak"
+  }
+}
+if (Test-Path $targetDll) {
+  if (-not (Test-BiliDll $targetDll)) {
+    Copy-Item $targetDll $targetBak -Force
+    Write-Host "[install] foreign version.dll backed up to version.dll.bak"
+  }
+}
+Copy-Item $dll $targetDll -Force
+
+Write-Host ""
+Write-Host "[install] done"
+Write-Host "  loader      : $targetDll"
+Write-Host "  patched asar: $patch"
+Write-Host "  stamp       : $(Join-Path $DataDir 'stamp.bin')"
+Write-Host "  logs        : $(Join-Path $DataDir 'dll.log'), $(Join-Path $DataDir 'hook.log')"
+Write-Host "Start the client normally; homepage ad slots are filtered at document start."

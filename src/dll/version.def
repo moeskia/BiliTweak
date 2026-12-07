@@ -1,0 +1,19 @@
+LIBRARY version.dll
+EXPORTS
+    GetFileVersionInfoA=bili_GetFileVersionInfoA
+    GetFileVersionInfoW=bili_GetFileVersionInfoW
+    GetFileVersionInfoByHandle=bili_GetFileVersionInfoByHandle
+    GetFileVersionInfoExA=bili_GetFileVersionInfoExA
+    GetFileVersionInfoExW=bili_GetFileVersionInfoExW
+    GetFileVersionInfoSizeA=bili_GetFileVersionInfoSizeA
+    GetFileVersionInfoSizeW=bili_GetFileVersionInfoSizeW
+    GetFileVersionInfoSizeExA=bili_GetFileVersionInfoSizeExA
+    GetFileVersionInfoSizeExW=bili_GetFileVersionInfoSizeExW
+    VerFindFileA=bili_VerFindFileA
+    VerFindFileW=bili_VerFindFileW
+    VerInstallFileA=bili_VerInstallFileA
+    VerInstallFileW=bili_VerInstallFileW
+    VerLanguageNameA=bili_VerLanguageNameA
+    VerLanguageNameW=bili_VerLanguageNameW
+    VerQueryValueA=bili_VerQueryValueA
+    VerQueryValueW=bili_VerQueryValueW
