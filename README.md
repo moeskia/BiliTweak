@@ -16,16 +16,16 @@
    （`li[data-fold-key="game"]` 删除，`li[data-fold-key="space"]` 插到 upload 之前）
 2. **播放页右侧广告**：`.ad-area` / `.picture-ad-card` 等广告位被 CSS 隐藏且不占高度；
    接口返回里的 `goto:"ad"` / `business_info` 条目仍在 JSON 层被剔除
-3. **设置 → 增强设置**（位于设置页最顶端，导航第一项）
-   - 字体选择：列出全部 Windows 已安装字体（注册表枚举，含中文字体），
-     选中即写入配置并全局生效；同时“常规设置”的原有字体下拉也扩展为同一份列表
+3. **设置 → 增强设置**（位于个人信息下面，导航第一项）
+   - 字体选择：列出全部 Windows 已安装字体（GDI+ `InstalledFontCollection` 枚举真实字体族，含中文字体），
+     选中即写入配置并全局生效；常规设置里原有的字体设置已移除，只保留增强设置里的这一处
    - 禁止自动更新：拦截 `update/checkForUpdate`、`update/updatePatchNow`，
      并包住 `electron-updater` 的 `checkForUpdates` / `downloadUpdate` / `quitAndInstall`
    - 伪装版本号：留空用真实版本；填写后 `app/version`、`app/getAppInfo.version`、
      关于页“当前版本”都显示伪装的版本
 
-截图：`docs/home-installed.png`（首页无广告）、`docs/settings-enhance.png`
-（增强设置 + 扩展后的字体下拉，截图为测试值：Arial / 禁止更新勾选 / 版本 9.9.9；
+截图：`docs/home-installed.png`（首页无广告）、`docs/settings-enhance-v2.png`
+（增强设置的实际样式，截图为测试值：Times New Roman；下拉展开样式见 `docs/settings-enhance-dropdown.png`；
 默认是 HarmonyOS Sans / 不勾选 / 留空）、`docs/player-right-adblock.png`
 （播放页右栏无广告）。
 
@@ -85,7 +85,7 @@ docs/                            验证截图
 
 字体条目的 `dataFont` 形如 `sysfont_417269616c`（UTF-8 十六进制），页面脚本据此设置
 `html[data-font]` 与 CSS 变量 `--bila-sysfont`，样式规则见 `adblock-inject.js` 的 `CSS`。
-常规设置里的字体下拉因为 `system/getFontsInfo` 被扩展，也会列出全部字体。
+常规设置里原有的字体设置已经隐藏，字体选择只在「增强设置」中出现。
 
 > 伪装版本号只影响客户端展示与 `app/getAppInfo.version`（请求头/统计里使用的版本字段），
 > 不会改安装包、`package.json` 或文件名。
@@ -123,7 +123,7 @@ pwsh -File uninstall.ps1
 
 1. 首页：广告卡消失、无空白占位；侧栏没有「游戏」，头像在它原来的槽位。
 2. 播放页：右栏 `.ad-area` 的 `display` 为 `none`、高度 0。
-3. 设置：最顶端出现「增强设置」，字体下拉 471 项（默认 + HarmonyOS + 系统字体），
+3. 设置：个人信息下面出现「增强设置」，字体下拉 432 项（默认 + HarmonyOS + 430 个真实系统字体族），
    切换字体后 `html[data-font]` 与正文 `font-family` 变化；勾选禁止更新并填
    `9.9.9` 保存后，关于页版本变为 `9.9.9`，点击“检查更新”只会在 `hook.log` 里留下
    `update IPC blocked`。
@@ -136,7 +136,7 @@ pwsh -File uninstall.ps1
 # 启动参数加 --remote-debugging-port=9333
 node tools/cdp-eval.js "JSON.stringify({v2:!!window.__BILI_ADBLOCK_V2__,font:document.documentElement.getAttribute('data-font')})"
 node tools/cdp-eval.js "(async()=>{const u=performance.getEntriesByType('resource').map(e=>e.name).find(n=>n.includes('top/feed/rcmd'));const j=await (await fetch(u,{credentials:'include'})).json();return JSON.stringify({n:j.data.item.length,ads:j.data.item.filter(x=>x.goto==='ad').length})})()"
-node tools/cdp-screenshot.js docs/settings-enhance.png
+node tools/cdp-screenshot.js docs/settings-enhance-v2.png
 ```
 
 ## 更新 / 失效处理
@@ -160,9 +160,11 @@ DLL 自动放弃重定向（客户端正常运行，增强失效）。重新执�
 - **同步 IPC 改写**：Electron 的 `ipcMain.on` 处理 `sendSync`，必须在监听器设置
   `event.returnValue` 的瞬间完成转换；这里用 Proxy 在 set 陷阱里直接写入真实 event，
   否则会丢回复或死锁。
-- **字体枚举**：优先 `powershell.exe` 以 UTF-8 输出注册表字体名（中文正确），
-  失败回退 `reg.exe`。样式变体（Bold/Italic 等）作为独立条目保留，选择任一都能命中
-  同一字体族。
+- **字体枚举**：优先 `powershell.exe` + `System.Drawing.Text.InstalledFontCollection`
+  枚举真实字体族（中文名正确，含 `Arial Black`、`Times New Roman` 这类带空格的名字），
+  失败才回退 `reg.exe`。此前用注册表值名会把 `Arial Bold` 等样式变体当成字体族，
+  这类“伪字体名”带空格但 CSS 匹配不到，正是“字体名含空格无法使用”的原因；
+  现在只列出可直接用于 `font-family` 的真实字体族，空格名（含中文名）均实测可用。
 
 ## 已知范围
 
@@ -176,3 +178,5 @@ DLL 自动放弃重定向（客户端正常运行，增强失效）。重新执�
   `addScriptToEvaluateOnNewDocument failed: target closed while handling command`，
   来自一闪而过的 splash 窗口，不影响主窗口/播放器窗口的注入。
 - 伪装版本号不会改变更新源比较结果之外的任何文件；禁止更新默认关闭。
+
+

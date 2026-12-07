@@ -1,0 +1,3 @@
+const {execFileSync}=require("child_process");
+const ps="Add-Type -AssemblyName System.Drawing; [Console]::OutputEncoding=[Text.Encoding]::UTF8; (New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name } | ConvertTo-Json -Compress";
+try{const out=execFileSync("powershell.exe",["-NoProfile","-NonInteractive","-Command",ps],{encoding:"utf8",windowsHide:true,timeout:20000});const arr=JSON.parse(out);console.log("count",arr.length);console.log(arr.filter(x=>/[\u4e00-\u9fff]/.test(x)).slice(0,15));console.log(arr.filter(x=>x.includes(" ")).slice(0,15));}catch(e){console.log("ERR",e.message)}

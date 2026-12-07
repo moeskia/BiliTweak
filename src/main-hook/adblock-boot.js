@@ -100,16 +100,14 @@
       }
     }
 
-    // PowerShell prints Unicode correctly; reg.exe inherits the console code page.
+    // PowerShell + GDI+ returns real font family names (localized, including
+    // families whose names contain spaces); reg.exe is only a fallback.
     let usedPowerShell = false;
     try {
       const script =
+        "Add-Type -AssemblyName System.Drawing;" +
         "[Console]::OutputEncoding=[Text.Encoding]::UTF8;" +
-        "$ErrorActionPreference='SilentlyContinue';" +
-        "$a=@();" +
-        "$a+=(Get-Item 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts').Property;" +
-        "$a+=(Get-Item 'HKCU:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts').Property;" +
-        "$a | Where-Object { $_ } | ConvertTo-Json -Compress";
+        "(New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name } | ConvertTo-Json -Compress";
       const out = cp.execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
         encoding: "utf8",
         windowsHide: true,

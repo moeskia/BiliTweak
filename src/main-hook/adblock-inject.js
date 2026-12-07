@@ -148,10 +148,13 @@ html[data-font^="sysfont_"] input,
 html[data-font^="sysfont_"] textarea,
 html[data-font^="sysfont_"] button,
 html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
-.bila-enhance .bila-row{margin-top:14px}
-.bila-enhance .bila-select,.bila-enhance .bila-input{background:rgba(128,128,128,.12);border:1px solid rgba(128,128,128,.35);border-radius:4px;padding:4px 8px;color:inherit;font:inherit;max-width:100%;min-width:240px}
-.bila-enhance .bila-btn{background:rgba(128,128,128,.15);border:1px solid rgba(128,128,128,.4);border-radius:4px;padding:4px 12px;color:inherit;font:inherit;cursor:pointer;margin-left:8px}
-.bila-enhance .bila-check{display:inline-flex;align-items:center;gap:6px}
+.bila-enhance .bila-dropdown{position:relative;display:inline-block;width:240px;max-width:100%}
+.bila-enhance .bila-dropdown .dropdown_select--button{width:100%}
+.bila-enhance .bila-dropdown-pop{display:none;position:absolute;left:0;top:calc(100% + 4px);width:100%;min-width:220px;max-height:290px;overflow-y:auto;background:var(--bg2,#fff);border:1px solid var(--line_regular,#e3e5e7);border-radius:8px;box-shadow:0 0 30px rgba(0,0,0,.1);padding:8px 0;z-index:50}
+.bila-enhance .bila-dropdown-pop.open{display:block}
+.bila-enhance .bila-dropdown-pop .dropdown_select--option{padding:8px 16px;cursor:pointer}
+.bila-enhance .bila-dropdown-pop .dropdown_select--option:hover{background:rgba(128,128,128,.08)}
+.bila-enhance .bila-dropdown-pop .dropdown_select--option.is-active .dropdown_select--option-title{color:var(--brand_pink,#fb7299)}
 `;
 
   function injectStyle() {
@@ -286,38 +289,74 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     } catch (e) {}
   }
 
+  function setFontStatus(sec, text) {
+    status(sec, "font-status", text || "");
+  }
+
   function populateFonts(sec) {
-    const sel = sec.querySelector('[data-bila="font"]');
-    if (!sel || sel.options.length > 0) return;
+    const btn = sec.querySelector('[data-bila="font-btn"]');
+    const label = sec.querySelector('[data-bila="font-label"]');
+    const pop = sec.querySelector('[data-bila="font-pop"]');
+    if (!btn || !label || !pop) return;
     const b = bridge();
     if (!b) return;
-    let fonts = [];
-    try { fonts = b.callNativeSync("system/getFontsInfo") || []; } catch (e) { return; }
-    if (!Array.isArray(fonts) || fonts.length === 0) return;
+
+    if (!sec.__bilaFonts) {
+      let fonts = [];
+      try { fonts = b.callNativeSync("system/getFontsInfo") || []; } catch (e) { return; }
+      if (!Array.isArray(fonts) || fonts.length === 0) return;
+      sec.__bilaFonts = fonts.filter((f) => f && f.id);
+      pop.innerHTML = "";
+      for (const font of sec.__bilaFonts) {
+        const opt = document.createElement("div");
+        opt.className = "dropdown_select--option cs_pointer";
+        opt.setAttribute("data-bila-font-id", font.id);
+        const title = document.createElement("div");
+        title.className = "dropdown_select--option-title";
+        title.textContent = font.name || font.id;
+        opt.appendChild(title);
+        opt.addEventListener("click", async (event) => {
+          event.stopPropagation();
+          await selectFont(sec, font);
+          pop.classList.remove("open");
+        });
+        pop.appendChild(opt);
+      }
+      btn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        pop.classList.toggle("open");
+      });
+      document.addEventListener("click", (event) => {
+        if (!sec.contains(event.target)) pop.classList.remove("open");
+      }, true);
+    }
+
     let current = null;
     try { current = b.callNativeSync("config/getSystemFont") || null; } catch (e) {}
-    const frag = document.createDocumentFragment();
-    for (const f of fonts) {
-      if (!f || !f.id) continue;
-      const opt = document.createElement("option");
-      opt.value = f.id;
-      opt.textContent = f.name || f.id;
-      frag.appendChild(opt);
-    }
-    sel.appendChild(frag);
-    if (current && current.id) sel.value = current.id;
-    sel.addEventListener("change", async () => {
-      const font = fonts.find((x) => x.id === sel.value);
-      if (!font) return;
-      status(sec, "font-status", "正在切换…");
-      try {
-        await b.callNative("config/setSystemFont", font);
-        status(sec, "font-status", "已切换：" + (font.name || font.id));
-        applyFontVar();
-      } catch (e) {
-        status(sec, "font-status", "切换失败");
-      }
+    const id = current && current.id;
+    label.textContent = (current && current.name) || "系统默认";
+    pop.querySelectorAll("[data-bila-font-id]").forEach((node) => {
+      node.classList.toggle("is-active", node.getAttribute("data-bila-font-id") === id);
     });
+  }
+
+  async function selectFont(sec, font) {
+    const b = bridge();
+    if (!b) return;
+    setFontStatus(sec, "正在切换…");
+    try {
+      await b.callNative("config/setSystemFont", font);
+      const label = sec.querySelector('[data-bila="font-label"]');
+      if (label) label.textContent = font.name || font.id;
+      sec.querySelectorAll("[data-bila-font-id]").forEach((node) => {
+        node.classList.toggle("is-active", node.getAttribute("data-bila-font-id") === font.id);
+      });
+      setFontStatus(sec, "已切换：" + (font.name || font.id));
+      applyConfiguredFont();
+      applyFontVar();
+    } catch (e) {
+      setFontStatus(sec, "切换失败");
+    }
   }
 
   function buildEnhanceSection() {
@@ -325,20 +364,34 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     sec.className = "settings_content--item bila-enhance";
     sec.innerHTML = `
 <h4 class="b_text mt_0">增强设置</h4>
-<div class="bila-row">
-  <p class="b_text text2">字体选择（支持系统任意字体）</p>
-  <select class="bila-select" data-bila="font"></select>
+<div class="mt_md">
+  <p class="b_text text2">字体选择：（支持系统任意字体）</p>
+  <div class="bila-dropdown">
+    <button type="button" class="vui_button dropdown_select--button mt_sm p_relative fs_4 text_ellipsis text_left" data-bila="font-btn">
+      <span data-bila="font-label">系统默认</span>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" class="dropdown_select--button--icon rotate_90 p_absolute"><path fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="145.067" stroke="currentColor" d="m341.333 170.667 341.334 341.332-341.334 341.335"></path></svg>
+    </button>
+    <div class="bila-dropdown-pop" data-bila="font-pop"></div>
+  </div>
   <span class="b_text text3" data-bila="font-status"></span>
 </div>
-<div class="bila-row">
-  <p class="b_text text2">自动更新</p>
-  <label class="bila-check"><input type="checkbox" data-bila="noupdate"> 禁止检查 / 下载更新</label>
+<div class="mt_md">
+  <p class="b_text text2">自动更新：</p>
+  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink">
+    <span class="vui_checkbox--input">
+      <input type="checkbox" class="vui_checkbox--input-original" data-bila="noupdate">
+      <span class="vui_checkbox--input-box"></span>
+    </span>
+    <span class="vui_checkbox--label">禁止检查 / 下载更新</span>
+  </label>
 </div>
-<div class="bila-row">
-  <p class="b_text text2">伪装版本号（留空使用真实版本）</p>
-  <input class="bila-input" type="text" data-bila="fakever" placeholder="例如 1.21.0">
-  <button class="bila-btn" data-bila="save">保存</button>
-  <span class="b_text text3" data-bila="save-status"></span>
+<div class="mt_md">
+  <p class="b_text text2">伪装版本号（留空使用真实版本）：</p>
+  <div class="flex_start mt_sm">
+    <input type="text" class="vui_input text1" data-bila="fakever" placeholder="例如 1.21.0" style="width:240px;max-width:100%">
+    <button type="button" class="vui_button" data-bila="save" style="margin-left:8px">保存</button>
+    <span class="b_text text3" data-bila="save-status" style="margin-left:8px"></span>
+  </div>
 </div>`;
 
     const cb = sec.querySelector('[data-bila="noupdate"]');
@@ -369,8 +422,20 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
       }
     });
 
-    populateFonts(sec);
     return sec;
+  }
+
+  function removeNativeFontBlock() {
+    try {
+      const theme = document.querySelector(".theme-item");
+      if (!theme) return;
+      const p = Array.prototype.find.call(theme.querySelectorAll("p"), (el) =>
+        (el.textContent || "").trim().indexOf("字体选择") === 0
+      );
+      if (!p) return;
+      const block = p.closest(".mt_md");
+      if (block) block.style.display = "none";
+    } catch (e) {}
   }
 
   function ensureSettings() {
@@ -381,13 +446,19 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     let sec = padding.querySelector(".bila-enhance");
     if (!sec) {
       sec = buildEnhanceSection();
-      padding.insertBefore(sec, padding.firstElementChild);
       readCfg();
       sec.querySelector('[data-bila="noupdate"]').checked = !!cfg.disableUpdate;
       sec.querySelector('[data-bila="fakever"]').value = cfg.fakeVersion || "";
-    } else {
-      populateFonts(sec);
     }
+
+    const login = padding.querySelector(".settings_content--item.login-item");
+    if (login && login.parentElement === padding) {
+      if (sec.previousElementSibling !== login) padding.insertBefore(sec, login.nextSibling);
+    } else if (sec.parentElement !== padding || sec !== padding.firstElementChild) {
+      padding.insertBefore(sec, padding.firstElementChild);
+    }
+
+    populateFonts(sec);
 
     const nav = document.querySelector("nav.settings_catalog");
     if (nav && !nav.querySelector(".bila-enhance-nav")) {
@@ -415,6 +486,7 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
   function tick() {
     fixSidebar();
     ensureSettings();
+    removeNativeFontBlock();
     applyConfiguredFont();
     applyFontVar();
     sweepAds();
@@ -462,4 +534,5 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     }
   }, 200);
 })();
+
 
