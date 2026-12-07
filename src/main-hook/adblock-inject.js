@@ -487,7 +487,7 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
       btn.addEventListener("click", () => {
         try {
           const scroller = document.querySelector(".settings_content");
-          if (scroller) scroller.scrollTo({ top: Math.max(sec.offsetTop - 60, 0), behavior: "auto" });
+          if (scroller) scroller.scrollTo({ top: Math.max(sec.offsetTop - 60, 0), behavior: "smooth" });
           setTimeout(enforceSettingsActive, 30);
         } catch (e) {}
       });
@@ -553,6 +553,7 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
     }
   }, 200);
 })();
+
 
 
 
