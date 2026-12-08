@@ -60,6 +60,7 @@
   const cfg = {
     disableUpdate: false,
     fakeVersion: "",
+    cdnHost: "",
     systemFont: null,
     filterFeedAds: true,
     hidePageAds: true,
@@ -99,6 +100,10 @@
     }
     return out;
   }
+  function normalizeCdnHost(v) {
+    const host = v.trim().toLowerCase();
+    return host.length <= 253 && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : "";
+  }
   function normalizeCount(v) {
     if (typeof v !== "number" || !Number.isFinite(v)) return 0;
     return Math.max(0, Math.floor(v));
@@ -108,6 +113,7 @@
     const raw = JSON.parse(fs.readFileSync(CFG_FILE, "utf8"));
     if (typeof raw.disableUpdate === "boolean") cfg.disableUpdate = raw.disableUpdate;
     if (typeof raw.fakeVersion === "string") cfg.fakeVersion = raw.fakeVersion;
+    if (typeof raw.cdnHost === "string") cfg.cdnHost = normalizeCdnHost(raw.cdnHost);
     if (raw.systemFont && typeof raw.systemFont === "object") cfg.systemFont = raw.systemFont;
     if (typeof raw.filterFeedAds === "boolean") cfg.filterFeedAds = raw.filterFeedAds;
     if (typeof raw.hidePageAds === "boolean") cfg.hidePageAds = raw.hidePageAds;
@@ -158,6 +164,7 @@
     return {
       disableUpdate: !!cfg.disableUpdate,
       fakeVersion: cfg.fakeVersion || "",
+      cdnHost: cfg.cdnHost || "",
       filterFeedAds: !!cfg.filterFeedAds,
       hidePageAds: !!cfg.hidePageAds,
       hideGameEntry: !!cfg.hideGameEntry,
@@ -390,6 +397,7 @@
     const v = value && typeof value === "object" ? value : {};
     if (typeof v.disableUpdate === "boolean") cfg.disableUpdate = v.disableUpdate;
     if (typeof v.fakeVersion === "string") cfg.fakeVersion = v.fakeVersion.trim();
+    if (typeof v.cdnHost === "string") cfg.cdnHost = normalizeCdnHost(v.cdnHost);
     if (typeof v.filterFeedAds === "boolean") cfg.filterFeedAds = v.filterFeedAds;
     if (typeof v.hidePageAds === "boolean") cfg.hidePageAds = v.hidePageAds;
     if (typeof v.hideGameEntry === "boolean") cfg.hideGameEntry = v.hideGameEntry;
@@ -418,6 +426,7 @@
     log("settings changed:",
       "disableUpdate=" + !!cfg.disableUpdate,
       "fakeVersion=" + (cfg.fakeVersion || ""),
+      "cdnHost=" + (cfg.cdnHost || ""),
       "filterFeedAds=" + !!cfg.filterFeedAds,
       "hidePageAds=" + !!cfg.hidePageAds,
       "hideGameEntry=" + !!cfg.hideGameEntry,

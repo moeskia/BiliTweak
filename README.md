@@ -72,6 +72,7 @@
 {
   "disableUpdate": false,       // 拦截更新 IPC 与 electron-updater
   "fakeVersion": "",            // 非空时伪装版本号
+  "cdnHost": "",                // 在线视频 CDN 主机，留空使用默认线路
   "systemFont": null,           // 选中的 sysfont_* 字体对象
   "filterFeedAds": true,        // 接口层剔除广告条目
   "hidePageAds": true,          // CSS 隐藏页面广告位
@@ -167,5 +168,6 @@ node tools/cdp-screenshot.js docs/out.png
 - 未覆盖：直播页、动态页的推广位。
 - 未实测：评论区推广的数据形状（未登录时评论组件不发请求）；推荐流中直播/番剧卡片的形状（该版本 feed 中未观察到）。
 - 评论区是 Shadow DOM（`<bili-comments>`），普通 CSS 无法穿透，只能在 JSON 层过滤。
+- `cdnHost` 仅改写在线播放页请求的 playurl JSON（DASH 与 `durl`），保留原地址作备用线路；下载功能不在覆盖范围内。
 - `blockTelemetry` 只拦截 fetch/XHR/sendBeacon 发往 `data.bilibili.com/v2/log/` 与 `polaris_web_conf/` 的请求，不拦截 `<script>` 加载的 SDK，也不拦截观看历史心跳 `/x/click-interface/web/heartbeat`。
 - 该客户端版本没有开屏广告和热搜接口，所以没有对应功能。

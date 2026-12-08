@@ -8,6 +8,7 @@
   let cfg = {
     disableUpdate: false,
     fakeVersion: "",
+    cdnHost: "",
     filterFeedAds: true,
     hidePageAds: true,
     hideGameEntry: true,
@@ -56,6 +57,7 @@
       if (v && typeof v === "object") {
         cfg.disableUpdate = !!v.disableUpdate;
         cfg.fakeVersion = typeof v.fakeVersion === "string" ? v.fakeVersion : "";
+        cfg.cdnHost = typeof v.cdnHost === "string" ? v.cdnHost : "";
         cfg.filterFeedAds = typeof v.filterFeedAds === "boolean" ? v.filterFeedAds : true;
         cfg.hidePageAds = typeof v.hidePageAds === "boolean" ? v.hidePageAds : true;
         cfg.hideGameEntry = typeof v.hideGameEntry === "boolean" ? v.hideGameEntry : true;
@@ -308,6 +310,49 @@
     return typeof u === "string" && u.indexOf("/x/v2/reply") !== -1;
   }
 
+  function rewriteHost(u) {
+    try {
+      const url = new URL(u);
+      if (!/(?:\.bilivideo\.com|\.bilivideo\.cn|\.akamaized\.net)$/.test(url.hostname) ||
+          /\.mcdn\.bilivideo\.cn$/.test(url.hostname) ||
+          !/^\/(?:upgcxcode|ugaxcode)\//.test(url.pathname)) return "";
+      url.host = cfg.cdnHost;
+      url.port = "";
+      return url.toString();
+    } catch (e) { return ""; }
+  }
+
+  function scrubPlayurl(j) {
+    const d = j.data || j.result;
+    const data = d && d.video_info || d;
+    if (!data || typeof data !== "object") return false;
+    let changed = false;
+    const dash = data.dash;
+    const streams = dash ? [...(dash.video || []), ...(dash.audio || []),
+      ...((dash.dolby && dash.dolby.audio) || []),
+      ...((dash.flac && dash.flac.audio) ? [dash.flac.audio] : [])] : [];
+    for (const s of streams.concat(data.durl || [])) {
+      if (!s || typeof s !== "object") continue;
+      const original = [s.baseUrl, s.base_url, s.url].find((u) => typeof u === "string");
+      const backups = Array.isArray(s.backupUrl) ? s.backupUrl : s.backup_url;
+      const urls = [original, ...(Array.isArray(backups) ? backups : [])].filter((u) => typeof u === "string");
+      const primary = urls.find((u) => rewriteHost(u));
+      if (!primary) continue;
+      const fallback = [...new Set([original, ...urls])].filter(Boolean);
+      for (const key of ["baseUrl", "base_url", "url"]) {
+        if (typeof s[key] === "string") { s[key] = rewriteHost(primary); changed = true; }
+      }
+      if ("backupUrl" in s) s.backupUrl = fallback;
+      if ("backup_url" in s) s.backup_url = fallback;
+    }
+    return changed;
+  }
+
+  function isPlayurlUrl(u) {
+    return typeof u === "string" && (/[/]x\/player\/(?:wbi\/)?playurl[?]/.test(u) ||
+      /[/]pgc\/player\/web\/playurl[?]/.test(u));
+  }
+
   function isApiUrl(u) {
     if (typeof u !== "string") return false;
     return (
@@ -317,7 +362,7 @@
       u.indexOf("/x/v2/feed") !== -1 ||
       u.indexOf("/pgc/page/index") !== -1 ||
       u.indexOf("business_card") !== -1 ||
-      isReplyUrl(u)
+      isReplyUrl(u) || isPlayurlUrl(u)
     );
   }
 
@@ -328,12 +373,14 @@
     const needAd = cfg.filterFeedAds && HIT_HINT.test(text);
     const needFeedRules = feed && (hasBlockRules() || cfg.hideLivePgcCards);
     const needReply = reply && cfg.hideCommentAds && REPLY_HIT.test(text);
-    if (!needAd && !needFeedRules && !needReply) return text;
+    const needPlayurl = cfg.cdnHost && isPlayurlUrl(url);
+    if (!needAd && !needFeedRules && !needReply && !needPlayurl) return text;
     try {
       const j = JSON.parse(text);
       let changed = false;
       if ((needAd || needFeedRules) && scrubFeed(j, feed)) changed = true;
       if (needReply && scrubComments(j)) changed = true;
+      if (needPlayurl && scrubPlayurl(j)) changed = true;
       if (changed) return JSON.stringify(j);
     } catch (e) {}
     return text;
@@ -417,6 +464,7 @@
                 if (isReplyUrl(u) && cfg.hideCommentAds) {
                   scrubComments(r);
                 }
+                if (cfg.cdnHost && isPlayurlUrl(u)) scrubPlayurl(r);
               }
             } catch (e) {}
             return r;
@@ -901,6 +949,21 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
   </div>
 </div>
 <div class="mt_md">
+  <p class="b_text text2">视频 CDN 线路（留空使用默认）：</p>
+  <div class="flex_start mt_sm">
+    <input type="text" class="vui_input text1" data-bila="cdn-host" list="bila-cdn-hosts" placeholder="例如 upos-sz-mirrorcos.bilivideo.com" style="width:360px;max-width:100%">
+    <datalist id="bila-cdn-hosts">
+      <option value="upos-sz-mirrorali.bilivideo.com"></option>
+      <option value="upos-sz-mirrorcos.bilivideo.com"></option>
+      <option value="upos-sz-mirrorhw.bilivideo.com"></option>
+      <option value="upos-sz-mirror08c.bilivideo.com"></option>
+      <option value="upos-sz-mirroraliov.bilivideo.com"></option>
+      <option value="upos-hz-mirrorakam.akamaized.net"></option>
+    </datalist>
+  </div>
+  <p class="b_text text3 mt_sm">保存后对新打开的视频生效</p>
+</div>
+<div class="mt_md">
   <p class="b_text text2">过滤与界面<span class="b_text text3" style="margin-left:8px">部分选项重启后生效</span></p>
 ${toggleHtml}
   <p class="b_text text2 mt_sm" style="margin-top:16px">侧栏精简：</p>
@@ -960,6 +1023,7 @@ ${sidebarHtml}
         const payload = {
           disableUpdate: sec.querySelector('[data-bila="noupdate"]').checked,
           fakeVersion: sec.querySelector('[data-bila="fakever"]').value.trim(),
+          cdnHost: sec.querySelector('[data-bila="cdn-host"]').value.trim(),
           blockKeywords: sec.querySelector('[data-bila="block-keywords"]').value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s),
           blockMids: sec.querySelector('[data-bila="block-mids"]').value.split(/\r?\n/).map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isInteger(n) && n > 0),
           hideSidebarKeys: [...sec.querySelectorAll("[data-bila-side]")].filter((el) => el.checked).map((el) => el.getAttribute("data-bila-side")),
@@ -999,6 +1063,7 @@ ${sidebarHtml}
       }
       sec.querySelector('[data-bila="noupdate"]').checked = !!cfg.disableUpdate;
       sec.querySelector('[data-bila="fakever"]').value = cfg.fakeVersion || "";
+      sec.querySelector('[data-bila="cdn-host"]').value = cfg.cdnHost || "";
       for (const t of FEATURE_TOGGLES) {
         const el = sec.querySelector('[data-bila-toggle="' + t.key + '"]');
         if (el) el.checked = cfg[t.key] !== false;
