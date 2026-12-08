@@ -657,6 +657,8 @@ html[data-font^="sysfont_"] textarea,
 html[data-font^="sysfont_"] button,
 html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
 .bila-enhance .bila-dropdown{position:relative;display:inline-block;width:240px;max-width:100%}
+.bila-enhance .bila-dropdown:has([data-bila="cdn-host"]){width:360px}
+.bila-enhance .bila-dropdown input[data-bila="cdn-host"]{width:100%;box-sizing:border-box}
 .bila-enhance .bila-dropdown .dropdown_select--button{width:100%}
 .bila-enhance .bila-dropdown-pop{display:none;position:absolute;left:0;top:calc(100% + 4px);width:100%;min-width:220px;max-height:290px;overflow-y:auto;background:var(--bg2,#fff);border:1px solid var(--line_regular,#e3e5e7);border-radius:8px;box-shadow:0 0 30px rgba(0,0,0,.1);padding:8px 0;z-index:50}
 .bila-enhance .bila-dropdown-pop.open{display:block}
@@ -1018,6 +1020,16 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
     }
   }
 
+  const CDN_HOSTS = [
+    { label: "默认（不替换）", host: "" },
+    { label: "upos-sz-mirrorali.bilivideo.com", host: "upos-sz-mirrorali.bilivideo.com" },
+    { label: "upos-sz-mirrorcos.bilivideo.com", host: "upos-sz-mirrorcos.bilivideo.com" },
+    { label: "upos-sz-mirrorhw.bilivideo.com", host: "upos-sz-mirrorhw.bilivideo.com" },
+    { label: "upos-sz-mirror08c.bilivideo.com", host: "upos-sz-mirror08c.bilivideo.com" },
+    { label: "upos-sz-mirroraliov.bilivideo.com", host: "upos-sz-mirroraliov.bilivideo.com" },
+    { label: "upos-hz-mirrorakam.akamaized.net", host: "upos-hz-mirrorakam.akamaized.net" },
+  ];
+
   function buildEnhanceSection() {
     const sec = document.createElement("div");
     sec.className = "settings_content--item bila-enhance";
@@ -1090,16 +1102,9 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
 </div>
 <div class="mt_md">
   <p class="b_text text2">视频 CDN 线路（留空使用默认）：</p>
-  <div class="flex_start mt_sm">
-    <input type="text" class="vui_input text1" data-bila="cdn-host" list="bila-cdn-hosts" placeholder="例如 upos-sz-mirrorcos.bilivideo.com" style="width:360px;max-width:100%">
-    <datalist id="bila-cdn-hosts">
-      <option value="upos-sz-mirrorali.bilivideo.com"></option>
-      <option value="upos-sz-mirrorcos.bilivideo.com"></option>
-      <option value="upos-sz-mirrorhw.bilivideo.com"></option>
-      <option value="upos-sz-mirror08c.bilivideo.com"></option>
-      <option value="upos-sz-mirroraliov.bilivideo.com"></option>
-      <option value="upos-hz-mirrorakam.akamaized.net"></option>
-    </datalist>
+  <div class="bila-dropdown mt_sm">
+    <input type="text" class="vui_input text1" data-bila="cdn-host" placeholder="例如 upos-sz-mirrorcos.bilivideo.com">
+    <div class="bila-dropdown-pop" data-bila="cdn-pop"></div>
   </div>
   <p class="b_text text3 mt_sm">保存后对新打开的视频生效</p>
 </div>
@@ -1159,6 +1164,42 @@ ${homeTabHtml}
       const label = input.closest("label.vui_checkbox");
       if (label) label.classList.toggle("vui_checkbox--checked", input.checked);
     });
+
+    const cdnInput = sec.querySelector('[data-bila="cdn-host"]');
+    const cdnPop = sec.querySelector('[data-bila="cdn-pop"]');
+    for (const item of CDN_HOSTS) {
+      const opt = document.createElement("div");
+      opt.className = "dropdown_select--option cs_pointer";
+      opt.setAttribute("data-bila-cdn-host", item.host);
+      const title = document.createElement("div");
+      title.className = "dropdown_select--option-title";
+      title.textContent = item.label;
+      opt.appendChild(title);
+      opt.addEventListener("click", (event) => {
+        event.stopPropagation();
+        cdnInput.value = item.host;
+        opt.classList.add("is-active");
+        opt.parentElement.querySelectorAll("[data-bila-cdn-host]").forEach((el) => {
+          if (el !== opt) el.classList.remove("is-active");
+        });
+        cdnPop.classList.remove("open");
+      });
+      cdnPop.appendChild(opt);
+    }
+    const openCdnPop = () => {
+      cdnPop.querySelectorAll("[data-bila-cdn-host]").forEach((el) => {
+        el.classList.toggle("is-active", el.getAttribute("data-bila-cdn-host") === cdnInput.value);
+      });
+      cdnPop.classList.add("open");
+    };
+    cdnInput.addEventListener("focus", openCdnPop);
+    cdnInput.addEventListener("click", openCdnPop);
+    cdnInput.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") cdnPop.classList.remove("open");
+    });
+    document.addEventListener("click", (event) => {
+      if (!sec.contains(event.target)) cdnPop.classList.remove("open");
+    }, true);
 
     const btn = sec.querySelector('[data-bila="save"]');
     btn.addEventListener("click", async () => {
