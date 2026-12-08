@@ -90,6 +90,7 @@
   "blockReasons": [],           // 推荐理由匹配规则，格式同 blockKeywords
   "blockMids": [],              // UP 主 mid（正整数），≤2000 个
   "hideSidebarKeys": [],        // 隐藏侧栏单项，可选：selected/dynamic/mine/upload/message/theme
+  "hideHomeTabs": [],           // 隐藏首页顶部标签，可选：live/hot/bangumi/cinema
   "minDuration": 0,             // 推荐流最短时长（秒）
   "minViews": 0,                // 推荐流最低播放量（0 关闭，未知播放量保留）
   "maxAgeDays": 0,              // 推荐流最长发布天数（0 关闭，未知发布时间保留）

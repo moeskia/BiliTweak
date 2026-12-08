@@ -78,6 +78,7 @@
     blockReasons: [],
     blockMids: [],
     hideSidebarKeys: [],
+    hideHomeTabs: [],
     minDuration: 0,
     minViews: 0,
     maxAgeDays: 0,
@@ -86,6 +87,7 @@
   };
 
   const SIDEBAR_KEYS = new Set(["selected", "dynamic", "mine", "upload", "message", "theme"]);
+  const HOME_TAB_KEYS = new Set(["live", "hot", "bangumi", "cinema"]);
 
   function normalizeKeywords(arr) {
     return arr
@@ -101,6 +103,13 @@
     const out = [];
     for (const k of arr) {
       if (typeof k === "string" && SIDEBAR_KEYS.has(k) && out.indexOf(k) === -1) out.push(k);
+    }
+    return out;
+  }
+  function normalizeHomeTabs(arr) {
+    const out = [];
+    for (const k of arr) {
+      if (typeof k === "string" && HOME_TAB_KEYS.has(k) && out.indexOf(k) === -1) out.push(k);
     }
     return out;
   }
@@ -135,6 +144,7 @@
     if (Array.isArray(raw.blockReasons)) cfg.blockReasons = normalizeKeywords(raw.blockReasons);
     if (Array.isArray(raw.blockMids)) cfg.blockMids = normalizeMids(raw.blockMids);
     if (Array.isArray(raw.hideSidebarKeys)) cfg.hideSidebarKeys = normalizeSidebarKeys(raw.hideSidebarKeys);
+    if (Array.isArray(raw.hideHomeTabs)) cfg.hideHomeTabs = normalizeHomeTabs(raw.hideHomeTabs);
     if (Number.isInteger(raw.minDuration) && raw.minDuration >= 0) cfg.minDuration = raw.minDuration;
     if (Number.isInteger(raw.minViews) && raw.minViews >= 0) cfg.minViews = raw.minViews;
     if (Number.isInteger(raw.maxAgeDays) && raw.maxAgeDays >= 0) cfg.maxAgeDays = raw.maxAgeDays;
@@ -189,6 +199,7 @@
       blockReasons: cfg.blockReasons.slice(),
       blockMids: cfg.blockMids.slice(),
       hideSidebarKeys: cfg.hideSidebarKeys.slice(),
+      hideHomeTabs: cfg.hideHomeTabs.slice(),
       minDuration: cfg.minDuration,
       minViews: cfg.minViews,
       maxAgeDays: cfg.maxAgeDays,
@@ -426,6 +437,7 @@
     if (Array.isArray(v.blockReasons)) cfg.blockReasons = normalizeKeywords(v.blockReasons);
     if (Array.isArray(v.blockMids)) cfg.blockMids = normalizeMids(v.blockMids);
     if (Array.isArray(v.hideSidebarKeys)) cfg.hideSidebarKeys = normalizeSidebarKeys(v.hideSidebarKeys);
+    if (Array.isArray(v.hideHomeTabs)) cfg.hideHomeTabs = normalizeHomeTabs(v.hideHomeTabs);
     if (typeof v.minDuration === "number" && Number.isFinite(v.minDuration)) {
       cfg.minDuration = normalizeCount(v.minDuration);
     }
@@ -459,6 +471,7 @@
       "reasons=" + cfg.blockReasons.length,
       "mids=" + cfg.blockMids.length,
       "sidebar=" + cfg.hideSidebarKeys.join(","),
+      "homeTabs=" + cfg.hideHomeTabs.join(","),
       "minDuration=" + cfg.minDuration,
       "minViews=" + cfg.minViews,
       "maxAgeDays=" + cfg.maxAgeDays,
