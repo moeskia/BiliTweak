@@ -80,6 +80,7 @@
   "hidePlayerOverlays": true,   // 隐藏片尾推荐/充电/关注浮层
   "hideCommentAds": true,       // 评论区剔除商品推广（JSON 层）
   "cleanShareLinks": true,      // 复制分享链接时去除跟踪参数
+  "showAvId": true,             // 播放页显示 AV 号，点击复制
   "blockTelemetry": false,      // 拦截 fetch/XHR/sendBeacon 埋点
   "blockKeywords": [],          // 标题关键字，"/re/flags" 形式为正则；≤500 条，每条 ≤100 字符
   "blockMids": [],              // UP 主 mid（正整数），≤2000 个

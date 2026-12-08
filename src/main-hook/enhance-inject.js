@@ -15,6 +15,7 @@
     hidePlayerOverlays: true,
     hideCommentAds: true,
     cleanShareLinks: true,
+    showAvId: true,
     blockTelemetry: false,
     blockKeywords: [],
     blockMids: [],
@@ -59,6 +60,7 @@
         cfg.hidePlayerOverlays = typeof v.hidePlayerOverlays === "boolean" ? v.hidePlayerOverlays : true;
         cfg.hideCommentAds = typeof v.hideCommentAds === "boolean" ? v.hideCommentAds : true;
         cfg.cleanShareLinks = typeof v.cleanShareLinks === "boolean" ? v.cleanShareLinks : true;
+        cfg.showAvId = typeof v.showAvId === "boolean" ? v.showAvId : true;
         cfg.blockTelemetry = typeof v.blockTelemetry === "boolean" ? v.blockTelemetry : false;
         cfg.blockKeywords = Array.isArray(v.blockKeywords) ? v.blockKeywords : [];
         cfg.blockMids = Array.isArray(v.blockMids) ? v.blockMids : [];
@@ -72,6 +74,20 @@
     } catch (e) {}
     return cfg;
   }
+
+  function listenCfg() {
+    try {
+      const b = bridge();
+      if (!b || typeof b.addListener !== "function") return false;
+      b.addListener("bilienhance/settingsChange", () => {
+        readCfg();
+        applyStyles();
+        tick();
+      });
+      return true;
+    } catch (e) { return false; }
+  }
+  let cfgListening = listenCfg();
 
   /* ------------------------------------------------------------------ feed filtering */
 
@@ -484,6 +500,7 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
 nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-enhance-nav)::before{display:none!important}
 .bila-enhance textarea.vui_input{font-family:Consolas,monospace;font-size:12px;width:100%;box-sizing:border-box;resize:vertical;height:auto!important;min-height:72px;padding:8px 12px;line-height:18px}
 .bila-enhance textarea[data-bila="custom-css"]{min-height:160px}
+.bila-avid{color:inherit;font-size:inherit;cursor:pointer;margin-left:8px}
 `;
 
   const CSS_ADS = `
@@ -583,6 +600,64 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
     } catch (e) {}
   }
 
+  /* ------------------------------------------------------------------ player AV id */
+
+  const BV_ALPHABET = "FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf";
+
+  function bvToAv(bvid) {
+    if (!/^BV[0-9A-Za-z]{10}$/.test(bvid)) return "";
+    const chars = bvid.split("");
+    [chars[3], chars[9]] = [chars[9], chars[3]];
+    [chars[4], chars[7]] = [chars[7], chars[4]];
+    let tmp = 0n;
+    for (let i = 3; i < chars.length; i++) {
+      const index = BV_ALPHABET.indexOf(chars[i]);
+      if (index < 0) return "";
+      tmp = tmp * 58n + BigInt(index);
+    }
+    return String((tmp & 2251799813685247n) ^ 23442827791579n);
+  }
+
+  function playerAvId() {
+    if (location.pathname !== "/player.html") return "";
+    const params = new URLSearchParams(location.search);
+    const aid = params.get("aid");
+    if (aid && /^\d+$/.test(aid)) return "av" + aid;
+    const bvid = params.get("bvid") || (document.querySelector(".app_video--detail-bvid .bvid") || {}).textContent || "";
+    const decoded = bvToAv(bvid.trim());
+    return decoded ? "av" + decoded : "";
+  }
+
+  function applyAvId() {
+    try {
+      const anchor = cfg.showAvId ? document.querySelector(".app_video--detail-bvid") : null;
+      const text = anchor ? playerAvId() : "";
+      document.querySelectorAll(".bila-avid").forEach((el) => {
+        if (!text || el.parentElement !== anchor) el.remove();
+      });
+      if (!text) return;
+      let el = anchor.querySelector(".bila-avid");
+      if (!el) {
+        el = document.createElement("span");
+        el.className = "bila-avid";
+        el.title = "点击复制 AV 号";
+        el.addEventListener("click", () => {
+          const value = el.dataset.avid;
+          if (!value || !navigator.clipboard) return;
+          navigator.clipboard.writeText(value).then(() => {
+            el.textContent = "已复制";
+            setTimeout(() => { el.textContent = el.dataset.avid; }, 1200);
+          }).catch(() => {});
+        });
+        anchor.appendChild(el);
+      }
+      if (el.dataset.avid !== text) {
+        el.dataset.avid = text;
+        el.textContent = text;
+      }
+    } catch (e) {}
+  }
+
   /* ------------------------------------------------------------------ system font */
 
   function decodeHex(hex) {
@@ -641,6 +716,7 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
     { key: "hidePlayerOverlays", label: "播放器隐藏片尾推荐 / 充电 / 关注浮层" },
     { key: "hideCommentAds", label: "评论区去除商品推广" },
     { key: "cleanShareLinks", label: "分享链接去除跟踪参数" },
+    { key: "showAvId", label: "播放页显示 AV 号" },
     { key: "blockTelemetry", label: "拦截埋点上报（data.bilibili.com 日志）" },
   ];
 
@@ -977,6 +1053,7 @@ ${toggleHtml}
     applyConfiguredFont();
     applyFontVar();
     sweepAds();
+    applyAvId();
   }
   function schedule() {
     if (scheduled) return;
@@ -1013,6 +1090,7 @@ ${toggleHtml}
   let tries = 0;
   const timer = setInterval(() => {
     if (bridge()) {
+      if (!cfgListening) cfgListening = listenCfg();
       readCfg();
       applyStyles();
       tick();

@@ -68,6 +68,7 @@
     hidePlayerOverlays: true,
     hideCommentAds: true,
     cleanShareLinks: true,
+    showAvId: true,
     blockTelemetry: false,
     blockKeywords: [],
     blockMids: [],
@@ -103,6 +104,7 @@
     if (typeof raw.hidePlayerOverlays === "boolean") cfg.hidePlayerOverlays = raw.hidePlayerOverlays;
     if (typeof raw.hideCommentAds === "boolean") cfg.hideCommentAds = raw.hideCommentAds;
     if (typeof raw.cleanShareLinks === "boolean") cfg.cleanShareLinks = raw.cleanShareLinks;
+    if (typeof raw.showAvId === "boolean") cfg.showAvId = raw.showAvId;
     if (typeof raw.blockTelemetry === "boolean") cfg.blockTelemetry = raw.blockTelemetry;
     if (Array.isArray(raw.blockKeywords)) cfg.blockKeywords = normalizeKeywords(raw.blockKeywords);
     if (Array.isArray(raw.blockMids)) cfg.blockMids = normalizeMids(raw.blockMids);
@@ -148,6 +150,7 @@
       hidePlayerOverlays: !!cfg.hidePlayerOverlays,
       hideCommentAds: !!cfg.hideCommentAds,
       cleanShareLinks: !!cfg.cleanShareLinks,
+      showAvId: !!cfg.showAvId,
       blockTelemetry: !!cfg.blockTelemetry,
       blockKeywords: cfg.blockKeywords.slice(),
       blockMids: cfg.blockMids.slice(),
@@ -376,6 +379,7 @@
     if (typeof v.hidePlayerOverlays === "boolean") cfg.hidePlayerOverlays = v.hidePlayerOverlays;
     if (typeof v.hideCommentAds === "boolean") cfg.hideCommentAds = v.hideCommentAds;
     if (typeof v.cleanShareLinks === "boolean") cfg.cleanShareLinks = v.cleanShareLinks;
+    if (typeof v.showAvId === "boolean") cfg.showAvId = v.showAvId;
     if (typeof v.blockTelemetry === "boolean") cfg.blockTelemetry = v.blockTelemetry;
     if (Array.isArray(v.blockKeywords)) cfg.blockKeywords = normalizeKeywords(v.blockKeywords);
     if (Array.isArray(v.blockMids)) cfg.blockMids = normalizeMids(v.blockMids);
@@ -396,6 +400,7 @@
       "playerOv=" + !!cfg.hidePlayerOverlays,
       "cmAds=" + !!cfg.hideCommentAds,
       "cleanShareLinks=" + !!cfg.cleanShareLinks,
+      "showAvId=" + !!cfg.showAvId,
       "telemetry=" + !!cfg.blockTelemetry,
       "keywords=" + cfg.blockKeywords.length,
       "mids=" + cfg.blockMids.length,
