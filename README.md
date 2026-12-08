@@ -83,6 +83,7 @@
   "cleanShareLinks": true,      // 复制分享链接时去除跟踪参数
   "showAvId": true,             // 播放页显示 AV 号，点击复制
   "blockTelemetry": false,      // 拦截 fetch/XHR/sendBeacon 埋点
+  "stealthLive": false,         // 隐身进入直播间，弹幕以游客身份连接
   "blockKeywords": [],          // 标题关键字，"/re/flags" 形式为正则；≤500 条，每条 ≤100 字符
   "blockMids": [],              // UP 主 mid（正整数），≤2000 个
   "hideSidebarKeys": [],        // 隐藏侧栏单项，可选：selected/dynamic/mine/upload/message/theme
@@ -170,4 +171,5 @@ node tools/cdp-screenshot.js docs/out.png
 - 评论区是 Shadow DOM（`<bili-comments>`），普通 CSS 无法穿透，只能在 JSON 层过滤。
 - `cdnHost` 仅改写在线播放页请求的 playurl JSON（DASH 与 `durl`），保留原地址作备用线路；下载功能不在覆盖范围内。
 - `blockTelemetry` 只拦截 fetch/XHR/sendBeacon 发往 `data.bilibili.com/v2/log/` 与 `polaris_web_conf/` 的请求，不拦截 `<script>` 加载的 SDK，也不拦截观看历史心跳 `/x/click-interface/web/heartbeat`。
+- `stealthLive` 仅作用于直播窗口，拦截 `roomEntryAction` 与 `x25Kn/X` 并匿名连接弹幕；不拦截 `x25Kn/E` 和 `getInfoByUser` 入场效果，发送弹幕或礼物仍会暴露身份。
 - 该客户端版本没有开屏广告和热搜接口，所以没有对应功能。

@@ -18,6 +18,7 @@
     cleanShareLinks: true,
     showAvId: true,
     blockTelemetry: false,
+    stealthLive: false,
     blockKeywords: [],
     blockMids: [],
     hideSidebarKeys: [],
@@ -51,7 +52,7 @@
 
   function readCfg() {
     try {
-      const b = bridge();
+      const b = window.biliBridgePc || (window.parent !== window && window.parent.biliBridgePc);
       if (!b) return cfg;
       const v = b.callNativeSync("store/getData", "bilienhance.settings");
       if (v && typeof v === "object") {
@@ -67,6 +68,7 @@
         cfg.cleanShareLinks = typeof v.cleanShareLinks === "boolean" ? v.cleanShareLinks : true;
         cfg.showAvId = typeof v.showAvId === "boolean" ? v.showAvId : true;
         cfg.blockTelemetry = typeof v.blockTelemetry === "boolean" ? v.blockTelemetry : false;
+        cfg.stealthLive = typeof v.stealthLive === "boolean" ? v.stealthLive : false;
         cfg.blockKeywords = Array.isArray(v.blockKeywords) ? v.blockKeywords : [];
         cfg.blockMids = Array.isArray(v.blockMids) ? v.blockMids : [];
         cfg.hideSidebarKeys = Array.isArray(v.hideSidebarKeys) ? v.hideSidebarKeys : [];
@@ -396,15 +398,64 @@
     );
   }
 
+  const STEALTH_LIVE = location.hostname === "live.bilibili.com";
+  const LIVE_FAKE = '{"code":0,"message":"0","ttl":1,"data":{}}';
+  let liveAnonymous = false;
+  function isLiveFakeUrl(u) {
+    return STEALTH_LIVE && cfg.stealthLive && (u.indexOf("/xlive/web-room/v1/index/roomEntryAction") !== -1 ||
+      (u.indexOf("//live-trace.bilibili.com/xlive/data-interface/v1/x25Kn/X") !== -1));
+  }
+  function isDanmuInfoUrl(u) {
+    return STEALTH_LIVE && u.indexOf("/xlive/web-room/v1/index/getDanmuInfo") !== -1;
+  }
+  function anonymousDanmu(url) {
+    const b = window.biliBridgePc || (window.parent !== window && window.parent.biliBridgePc);
+    if (!b) return Promise.resolve(null);
+    return b.callNative("store/getData", "bilienhance.anonDanmu:" + url).then((j) => {
+      liveAnonymous = !!(j && j.code === 0 && j.data && typeof j.data.token === "string" && j.data.token);
+      if (!liveAnonymous) return null;
+      return new Response(JSON.stringify(j), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }).catch(() => null);
+  }
+
+  function sendLiveAuth(socket, data) {
+    try {
+      if (!liveAnonymous) return ws.call(socket, data);
+      const bytes = new Uint8Array(data.buffer || data, data.byteOffset || 0, data.byteLength);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const headerLength = view.getUint16(4);
+      if (view.getUint32(8) !== 7 || headerLength < 16 || headerLength > bytes.byteLength) return ws.call(socket, data);
+      const body = JSON.parse(new TextDecoder().decode(bytes.subarray(headerLength)));
+      body.uid = 0;
+      const encoded = new TextEncoder().encode(JSON.stringify(body));
+      const out = new Uint8Array(headerLength + encoded.byteLength);
+      out.set(bytes.subarray(0, headerLength));
+      out.set(encoded, headerLength);
+      new DataView(out.buffer).setUint32(0, out.byteLength);
+      return ws.call(socket, out);
+    } catch (e) {}
+    return ws.call(socket, data);
+  }
+
   const origFetch = window.fetch;
   if (typeof origFetch === "function") {
     window.fetch = function (input, init) {
       const url = typeof input === "string" ? input : (input && input.url) || "";
+      if (isLiveFakeUrl(url)) {
+        return Promise.resolve(new Response(LIVE_FAKE, { status: 200, headers: { "content-type": "application/json" } }));
+      }
       if (cfg.blockTelemetry && isTelemetryUrl(url)) {
         if (url.indexOf("event.cnf") !== -1) {
           return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
         }
         return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (cfg.stealthLive && isDanmuInfoUrl(url)) {
+        liveAnonymous = false;
+        return anonymousDanmu(url).then((res) => res || origFetch.apply(window, arguments));
       }
       const p = origFetch.apply(this, arguments);
       if (!isApiUrl(url)) return p;
@@ -432,7 +483,9 @@
   XP.open = function (method, url) {
     try {
       let u = String(url);
-      if (cfg.blockTelemetry && isTelemetryUrl(u)) {
+      if (isLiveFakeUrl(u)) {
+        u = "data:application/json," + LIVE_FAKE;
+      } else if (cfg.blockTelemetry && isTelemetryUrl(u)) {
         u = "data:application/json,{}";
       }
       this.__bili_url = u;
@@ -487,6 +540,18 @@
       arguments[1] = u;
     } catch (e) {}
     return xo.apply(this, arguments);
+  };
+
+  const ws = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (data) {
+    try {
+      if (!STEALTH_LIVE || !cfg.stealthLive || !liveAnonymous || this.url.indexOf(".chat.bilibili.com") === -1 ||
+          this.url.indexOf("/sub") === -1 || !(data instanceof ArrayBuffer || ArrayBuffer.isView(data))) {
+        return ws.apply(this, arguments);
+      }
+      return sendLiveAuth(this, data);
+    } catch (e) {}
+    return ws.apply(this, arguments);
   };
 
   // sendBeacon wrapper for telemetry
@@ -808,6 +873,7 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
     { key: "cleanShareLinks", label: "分享链接去除跟踪参数" },
     { key: "showAvId", label: "播放页显示 AV 号" },
     { key: "blockTelemetry", label: "拦截埋点上报（data.bilibili.com 日志）" },
+    { key: "stealthLive", label: "隐身进入直播间（不发送进房通知，弹幕以游客身份连接）" },
   ];
 
   function status(sec, key, text) {

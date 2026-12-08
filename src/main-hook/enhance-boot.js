@@ -71,6 +71,7 @@
     cleanShareLinks: true,
     showAvId: true,
     blockTelemetry: false,
+    stealthLive: false,
     blockKeywords: [],
     blockMids: [],
     hideSidebarKeys: [],
@@ -124,6 +125,7 @@
     if (typeof raw.cleanShareLinks === "boolean") cfg.cleanShareLinks = raw.cleanShareLinks;
     if (typeof raw.showAvId === "boolean") cfg.showAvId = raw.showAvId;
     if (typeof raw.blockTelemetry === "boolean") cfg.blockTelemetry = raw.blockTelemetry;
+    if (typeof raw.stealthLive === "boolean") cfg.stealthLive = raw.stealthLive;
     if (Array.isArray(raw.blockKeywords)) cfg.blockKeywords = normalizeKeywords(raw.blockKeywords);
     if (Array.isArray(raw.blockMids)) cfg.blockMids = normalizeMids(raw.blockMids);
     if (Array.isArray(raw.hideSidebarKeys)) cfg.hideSidebarKeys = normalizeSidebarKeys(raw.hideSidebarKeys);
@@ -174,6 +176,7 @@
       cleanShareLinks: !!cfg.cleanShareLinks,
       showAvId: !!cfg.showAvId,
       blockTelemetry: !!cfg.blockTelemetry,
+      stealthLive: !!cfg.stealthLive,
       blockKeywords: cfg.blockKeywords.slice(),
       blockMids: cfg.blockMids.slice(),
       hideSidebarKeys: cfg.hideSidebarKeys.slice(),
@@ -407,6 +410,7 @@
     if (typeof v.cleanShareLinks === "boolean") cfg.cleanShareLinks = v.cleanShareLinks;
     if (typeof v.showAvId === "boolean") cfg.showAvId = v.showAvId;
     if (typeof v.blockTelemetry === "boolean") cfg.blockTelemetry = v.blockTelemetry;
+    if (typeof v.stealthLive === "boolean") cfg.stealthLive = v.stealthLive;
     if (Array.isArray(v.blockKeywords)) cfg.blockKeywords = normalizeKeywords(v.blockKeywords);
     if (Array.isArray(v.blockMids)) cfg.blockMids = normalizeMids(v.blockMids);
     if (Array.isArray(v.hideSidebarKeys)) cfg.hideSidebarKeys = normalizeSidebarKeys(v.hideSidebarKeys);
@@ -436,6 +440,7 @@
       "cleanShareLinks=" + !!cfg.cleanShareLinks,
       "showAvId=" + !!cfg.showAvId,
       "telemetry=" + !!cfg.blockTelemetry,
+      "stealthLive=" + !!cfg.stealthLive,
       "keywords=" + cfg.blockKeywords.length,
       "mids=" + cfg.blockMids.length,
       "sidebar=" + cfg.hideSidebarKeys.join(","),
@@ -458,6 +463,26 @@
 
   // Answers a call without the original listener; returns { value } or null.
   function interceptCall(channel, args) {
+    if (channel === "store/getData" && typeof args[0] === "string" && args[0].startsWith("bilienhance.anonDanmu:")) {
+      const url = args[0].slice(22);
+      const prefix = "https://api.live.bilibili.com/xlive/web-room/v1/index/getDanmuInfo?";
+      return { value: !url.startsWith(prefix) ? null : electron.session.defaultSession.cookies.get({ name: "buvid3" }).then((cookies) => new Promise((resolve) => {
+        const cookie = cookies.find((c) => /\.bilibili\.com$/.test(c.domain));
+        if (!cookie) return resolve(null);
+        const req = require("https").get(url, { headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/106.0.0.0 Safari/537.36",
+          Referer: "https://live.bilibili.com/",
+          Cookie: "buvid3=" + cookie.value,
+        } }, (res) => {
+          let text = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => { text += chunk; });
+          res.on("end", () => { try { resolve(JSON.parse(text)); } catch (e) { resolve(null); } });
+        });
+        req.setTimeout(8000, () => { req.destroy(); resolve(null); });
+        req.on("error", () => resolve(null));
+      })).catch(() => null) };
+    }
     if (cfg.disableUpdate && UPDATE_BLOCK.has(channel)) {
       log("update IPC blocked:", channel);
       return { value: true };
@@ -529,6 +554,10 @@
       try {
         const hit = interceptCall(channel, args);
         if (hit) {
+          if (channel === "store/getData" && typeof args[0] === "string" && args[0].startsWith("bilienhance.anonDanmu:")) {
+            event.returnValue = null;
+            return;
+          }
           event.returnValue = hit.value;
           return;
         }
