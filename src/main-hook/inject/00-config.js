@@ -103,6 +103,8 @@
       if (!b || typeof b.addListener !== "function") return false;
       b.addListener("bilienhance/settingsChange", () => {
         readCfg();
+        const sec = document.querySelector(".bila-enhance");
+        if (sec) syncEnhanceSection(sec);
         applyStyles();
         tick();
       });
