@@ -1,4 +1,5 @@
 "use strict";
+const { SETTINGS } = require("../shared/settings-schema");
 const { cfg, bridge } = require("./config");
 
 
@@ -43,21 +44,15 @@ const CSS_GAME = `
 li.sidebar-game,li[data-fold-key="game"]{display:none!important}
 `;
 
-const SIDEBAR_KEYS = [
-  { key: "selected", label: "精选" },
-  { key: "dynamic", label: "动态" },
-  { key: "mine", label: "我的" },
-  { key: "upload", label: "投稿" },
-  { key: "message", label: "消息" },
-  { key: "theme", label: "主题" },
-];
+const SIDEBAR_KEYS = SETTINGS.find((entry) => entry.key === "hideSidebarKeys").options.map((option) => ({
+  key: option.value,
+  label: option.label,
+}));
 
-const HOME_TAB_KEYS = [
-  { key: "live", label: "直播" },
-  { key: "hot", label: "热门" },
-  { key: "bangumi", label: "追番" },
-  { key: "cinema", label: "影视" },
-];
+const HOME_TAB_KEYS = SETTINGS.find((entry) => entry.key === "hideHomeTabs").options.map((option) => ({
+  key: option.value,
+  label: option.label,
+}));
 
 // Feature 2: hidePlayerOverlays — end-screen recommendation wall, charge, follow overlays
 const CSS_PLAYER = `

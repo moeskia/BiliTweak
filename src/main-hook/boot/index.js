@@ -9,12 +9,7 @@
  *   2. expose all installed Windows font families through system/getFontsInfo
  *      and intercept config/setSystemFont for the synthetic "sysfont_*" entries
  *   3. honour settings stored in %LOCALAPPDATA%\BiliEnhance\settings.json:
- *        - disableUpdate: block update IPC and electron-updater calls
- *        - fakeVersion:   spoof app/version + app/getAppInfo.version
- *        - filterFeedAds/filterPromotedVideos/hidePageAds/hideGameEntry: per-feature ad/UI toggles
- *        - blockKeywords/blockUpNames/blockReasons/blockMids/minDuration/minViews/maxAgeDays: feed content blocking rules
- *        - customCss: user-supplied CSS injected into every page
- *        - safeModeOnce:  skip all hooks for the next single launch
+ *      (keys, defaults and validation: see src/main-hook/shared/settings-schema.js)
  *      The renderer reads/writes that object through store/getData /
  *      store/setData with the key "bilienhance.settings".
  *

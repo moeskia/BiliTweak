@@ -1,4 +1,5 @@
 "use strict";
+const { SETTINGS } = require("../shared/settings-schema");
 const { cfg, state, bridge, readCfg } = require("./config");
 const { SIDEBAR_KEYS, HOME_TAB_KEYS, applyStyles, applyVersion } = require("./styles");
 const { applyConfiguredFont, applyFontVar } = require("./page");
@@ -6,19 +7,7 @@ const { applyConfiguredFont, applyFontVar } = require("./page");
 
 /* ------------------------------------------------------------------ settings panel */
 
-const FEATURE_TOGGLES = [
-  { key: "filterFeedAds", label: "接口层广告过滤（推荐流硬广 / 运营位）" },
-  { key: "filterPromotedVideos", label: "推荐流隐藏推广视频（带稿件的商业推广）" },
-  { key: "hidePageAds", label: "页面广告元素隐藏（CSS + 清扫）" },
-  { key: "hideGameEntry", label: "隐藏侧栏「游戏」入口" },
-  { key: "hideLivePgcCards", label: "推荐流隐藏直播 / 番剧 / 课程卡片" },
-  { key: "hidePlayerOverlays", label: "播放器隐藏片尾推荐 / 充电 / 关注浮层" },
-  { key: "hideCommentAds", label: "评论区去除商品推广" },
-  { key: "cleanShareLinks", label: "分享链接去除跟踪参数" },
-  { key: "showAvId", label: "播放页显示 AV 号" },
-  { key: "blockTelemetry", label: "拦截埋点上报（data.bilibili.com 日志）" },
-  { key: "stealthLive", label: "隐身进入直播间（不发送进房通知，弹幕以游客身份连接）" },
-];
+const FEATURE_TOGGLES = SETTINGS.filter((entry) => entry.ui === "toggle");
 
 function status(sec, key, text) {
   try {
@@ -160,26 +149,28 @@ function buildEnhanceSection() {
   }
 
   let sidebarHtml = "";
-  for (const s of SIDEBAR_KEYS) {
+  const sidebar = SETTINGS.find((entry) => entry.key === "hideSidebarKeys");
+  for (const option of sidebar.options) {
     sidebarHtml += `
 <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
   <span class="vui_checkbox--input">
-    <input type="checkbox" class="vui_checkbox--input-original" data-bila-side="${s.key}">
+    <input type="checkbox" class="vui_checkbox--input-original" ${sidebar.ui.attr}="${option.value}">
     <span class="vui_checkbox--input-box"></span>
   </span>
-  <span class="vui_checkbox--label">${s.label}</span>
+  <span class="vui_checkbox--label">${option.label}</span>
 </label>`;
   }
 
   let homeTabHtml = "";
-  for (const t of HOME_TAB_KEYS) {
+  const homeTabs = SETTINGS.find((entry) => entry.key === "hideHomeTabs");
+  for (const option of homeTabs.options) {
     homeTabHtml += `
 <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
   <span class="vui_checkbox--input">
-    <input type="checkbox" class="vui_checkbox--input-original" data-bila-hometab="${t.key}">
+    <input type="checkbox" class="vui_checkbox--input-original" ${homeTabs.ui.attr}="${option.value}">
     <span class="vui_checkbox--input-box"></span>
   </span>
-  <span class="vui_checkbox--label">${t.label}</span>
+  <span class="vui_checkbox--label">${option.label}</span>
 </label>`;
   }
 
@@ -315,25 +306,36 @@ ${homeTabHtml}
     if (!b) return;
     status(sec, "save-status", "保存中…");
     try {
-      const payload = {
-        disableUpdate: sec.querySelector('[data-bila="noupdate"]').checked,
-        fakeVersion: sec.querySelector('[data-bila="fakever"]').value.trim(),
-        cdnHost: sec.querySelector('[data-bila="cdn-host"]').value.trim(),
-        blockKeywords: sec.querySelector('[data-bila="block-keywords"]').value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s),
-        blockUpNames: sec.querySelector('[data-bila="block-upnames"]').value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s),
-        blockReasons: sec.querySelector('[data-bila="block-reasons"]').value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s),
-        blockMids: sec.querySelector('[data-bila="block-mids"]').value.split(/\r?\n/).map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isInteger(n) && n > 0),
-        hideSidebarKeys: [...sec.querySelectorAll("[data-bila-side]")].filter((el) => el.checked).map((el) => el.getAttribute("data-bila-side")),
-        hideHomeTabs: [...sec.querySelectorAll("[data-bila-hometab]")].filter((el) => el.checked).map((el) => el.getAttribute("data-bila-hometab")),
-        minDuration: Math.max(0, parseInt(sec.querySelector('[data-bila="min-duration"]').value, 10) || 0),
-        minViews: Math.max(0, parseInt(sec.querySelector('[data-bila="min-views"]').value, 10) || 0),
-        maxAgeDays: Math.max(0, parseInt(sec.querySelector('[data-bila="max-age-days"]').value, 10) || 0),
-        customCss: sec.querySelector('[data-bila="custom-css"]').value,
-        safeModeOnce: sec.querySelector('[data-bila="safe-mode"]').checked,
-      };
-      for (const t of FEATURE_TOGGLES) {
-        const el = sec.querySelector('[data-bila-toggle="' + t.key + '"]');
-        payload[t.key] = el ? el.checked : true;
+      const payload = {};
+      for (const entry of SETTINGS) {
+        const ui = entry.ui;
+        if (!ui) continue;
+        if (ui === "toggle") {
+          const input = sec.querySelector('[data-bila-toggle="' + entry.key + '"]');
+          payload[entry.key] = input ? input.checked : true;
+          continue;
+        }
+        const input = sec.querySelector('[data-bila="' + ui.el + '"]');
+        switch (ui.kind) {
+          case "check":
+            payload[entry.key] = input.checked;
+            break;
+          case "text":
+            payload[entry.key] = entry.trim ? input.value.trim() : input.value;
+            break;
+          case "lines":
+            payload[entry.key] = input.value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s);
+            break;
+          case "intLines":
+            payload[entry.key] = input.value.split(/\r?\n/).map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isInteger(n) && n > 0);
+            break;
+          case "number":
+            payload[entry.key] = Math.max(0, parseInt(input.value, 10) || 0);
+            break;
+          case "group":
+            payload[entry.key] = [...sec.querySelectorAll("[" + ui.attr + "]")].filter((el) => el.checked).map((el) => el.getAttribute(ui.attr));
+            break;
+        }
       }
       await b.callNative("store/setData", "bilienhance.settings", payload);
       readCfg();
@@ -359,28 +361,36 @@ function syncEnhanceSection(sec) {
         warn.style.display = "none";
       }
     }
-    sec.querySelector('[data-bila="noupdate"]').checked = !!cfg.disableUpdate;
-    sec.querySelector('[data-bila="fakever"]').value = cfg.fakeVersion || "";
-    sec.querySelector('[data-bila="cdn-host"]').value = cfg.cdnHost || "";
-    for (const t of FEATURE_TOGGLES) {
-      const el = sec.querySelector('[data-bila-toggle="' + t.key + '"]');
-      if (el) el.checked = cfg[t.key] !== false;
+    for (const entry of SETTINGS) {
+      const ui = entry.ui;
+      if (!ui) continue;
+      const value = cfg[entry.key];
+      if (ui === "toggle") {
+        const input = sec.querySelector('[data-bila-toggle="' + entry.key + '"]');
+        if (input) input.checked = value !== false;
+        continue;
+      }
+      switch (ui.kind) {
+        case "check":
+          sec.querySelector('[data-bila="' + ui.el + '"]').checked = !!value;
+          break;
+        case "text":
+          sec.querySelector('[data-bila="' + ui.el + '"]').value = value || "";
+          break;
+        case "lines":
+        case "intLines":
+          sec.querySelector('[data-bila="' + ui.el + '"]').value = (value || []).join("\n");
+          break;
+        case "number":
+          sec.querySelector('[data-bila="' + ui.el + '"]').value = value || 0;
+          break;
+        case "group":
+          sec.querySelectorAll("[" + ui.attr + "]").forEach((input) => {
+            input.checked = (value || []).indexOf(input.getAttribute(ui.attr)) !== -1;
+          });
+          break;
+      }
     }
-    sec.querySelector('[data-bila="block-keywords"]').value = (cfg.blockKeywords || []).join("\n");
-    sec.querySelector('[data-bila="block-upnames"]').value = (cfg.blockUpNames || []).join("\n");
-    sec.querySelector('[data-bila="block-reasons"]').value = (cfg.blockReasons || []).join("\n");
-    sec.querySelector('[data-bila="block-mids"]').value = (cfg.blockMids || []).join("\n");
-    sec.querySelectorAll("[data-bila-side]").forEach((el) => {
-      el.checked = (cfg.hideSidebarKeys || []).indexOf(el.getAttribute("data-bila-side")) !== -1;
-    });
-    sec.querySelectorAll("[data-bila-hometab]").forEach((el) => {
-      el.checked = (cfg.hideHomeTabs || []).indexOf(el.getAttribute("data-bila-hometab")) !== -1;
-    });
-    sec.querySelector('[data-bila="min-duration"]').value = cfg.minDuration || 0;
-    sec.querySelector('[data-bila="min-views"]').value = cfg.minViews || 0;
-    sec.querySelector('[data-bila="max-age-days"]').value = cfg.maxAgeDays || 0;
-    sec.querySelector('[data-bila="custom-css"]').value = cfg.customCss || "";
-    sec.querySelector('[data-bila="safe-mode"]').checked = !!cfg.safeModeOnce;
     // Sync checked class to match input state
     sec.querySelectorAll('input[type="checkbox"]').forEach((input) => {
       const label = input.closest("label.vui_checkbox");

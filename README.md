@@ -39,6 +39,7 @@
 | [src/dll/version.def](src/dll/version.def) | 1 | 17 个导出别名（避免与 `winver.h` 原型冲突） |
 | [src/main-hook/boot/](src/main-hook/boot/) | 2 | 主进程模块：`index.js`（启动顺序）、`log.js`、`settings.js`、`fonts.js`、`version.js`、`updater.js`、`ipc.js`、`inject.js` |
 | [src/main-hook/inject/](src/main-hook/inject/) | 3 | 页面模块：`index.js`（初始化顺序）、`config.js`、`feed.js`、`comments.js`、`api.js`、`live.js`、`hooks.js`、`share.js`、`styles.js`、`page.js`、`settings-panel.js`、`driver.js` |
+| [src/main-hook/shared/](src/main-hook/shared/) | 共享 | 纯 JS 共享模块：`settings-schema.js` 统一配置默认值、校验、对外可见性与面板控件描述 |
 | [tools/build-hooks.js](tools/build-hooks.js) | 构建 | CommonJS 小打包器 + 语法检查 |
 | [tools/asar-patch.js](tools/asar-patch.js) | 构建 | 读取原 asar，加入两个 hook 文件，在入口前插入 `require`，生成补丁 asar 与 `stamp.bin` |
 | [tools/cdp*.js](tools/) | 调试 | 连接 `--remote-debugging-port=9333`：执行 JS、截图、抓异常、导出脚本、注入文件 |
@@ -71,6 +72,7 @@
 ### 配置
 
 文件为 `%LOCALAPPDATA%\BiliEnhance\settings.json`。以下是默认值；读取时类型不符的键会被忽略：
+默认值与校验规则以 src/main-hook/shared/settings-schema.js 为准
 
 ```jsonc
 {
@@ -143,7 +145,7 @@
 
 ## 扩展方法
 
-- **新增配置项**：boot 的 `settings.js` 中 `cfg` 默认值、加载段、`publicCfg()` 与 `applySettingsPayload()`；inject 的 `config.js` 中 `cfg`、`readCfg()`，`settings-panel.js` 中设置面板 / `FEATURE_TOGGLES`、`buildEnhanceSection()` / `syncEnhanceSection()`，以及使用该配置的逻辑所在模块（通常在 `styles.js` 的 `applyStyles()` 或 `api.js` 的 `rewrite()` 中）。boot 与 inject 两边的默认值必须一致。
+- **新增配置项**：在 `src/main-hook/shared/settings-schema.js` 中添加一项，填写 `type`、`def`、`label` 与 `ui`。`ui: "toggle"` 的配置项会自动出现在面板；其他 `ui` 类型还需在 `settings-panel.js` 中放置对应控件的 markup。然后在实际使用该配置的功能模块中实现功能。
 - **覆盖新的广告接口**：`isApiUrl` 加 URL，`isAdItem` 或专用的 scrub 函数加字段规则。
 - **覆盖新的广告位**：在 `applyStyles()` 对应开关的 CSS 中加选择器。
 - **拦截新的 IPC**：不需要原结果的放进 `interceptCall`，需要改写原结果的放进 `resultTransform`。

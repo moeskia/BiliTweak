@@ -2,34 +2,9 @@
 
 // ---------------------------------------------------------------- config (read at call time)
 
-const cfg = {
-  disableUpdate: false,
-  fakeVersion: "",
-  cdnHost: "",
-  filterFeedAds: true,
-  filterPromotedVideos: true,
-  hidePageAds: true,
-  hideGameEntry: true,
-  hideLivePgcCards: false,
-  hidePlayerOverlays: true,
-  hideCommentAds: true,
-  cleanShareLinks: true,
-  showAvId: true,
-  blockTelemetry: false,
-  stealthLive: false,
-  blockKeywords: [],
-  blockUpNames: [],
-  blockReasons: [],
-  blockMids: [],
-  hideSidebarKeys: [],
-  hideHomeTabs: [],
-  minDuration: 0,
-  minViews: 0,
-  maxAgeDays: 0,
-  customCss: "",
-  safeModeOnce: false,
-  compat: null,
-};
+const { SETTINGS, defaults, normalize } = require("../shared/settings-schema");
+
+const cfg = Object.assign(defaults(), { compat: null });
 const state = {
   cfgLoaded: false,
   matchers: { title: [], upName: [], reason: [] },
@@ -63,31 +38,11 @@ function readCfg() {
     if (!b) return cfg;
     const v = b.callNativeSync("store/getData", "bilienhance.settings");
     if (v && typeof v === "object") {
-      cfg.disableUpdate = !!v.disableUpdate;
-      cfg.fakeVersion = typeof v.fakeVersion === "string" ? v.fakeVersion : "";
-      cfg.cdnHost = typeof v.cdnHost === "string" ? v.cdnHost : "";
-      cfg.filterFeedAds = typeof v.filterFeedAds === "boolean" ? v.filterFeedAds : true;
-      cfg.filterPromotedVideos = typeof v.filterPromotedVideos === "boolean" ? v.filterPromotedVideos : true;
-      cfg.hidePageAds = typeof v.hidePageAds === "boolean" ? v.hidePageAds : true;
-      cfg.hideGameEntry = typeof v.hideGameEntry === "boolean" ? v.hideGameEntry : true;
-      cfg.hideLivePgcCards = typeof v.hideLivePgcCards === "boolean" ? v.hideLivePgcCards : false;
-      cfg.hidePlayerOverlays = typeof v.hidePlayerOverlays === "boolean" ? v.hidePlayerOverlays : true;
-      cfg.hideCommentAds = typeof v.hideCommentAds === "boolean" ? v.hideCommentAds : true;
-      cfg.cleanShareLinks = typeof v.cleanShareLinks === "boolean" ? v.cleanShareLinks : true;
-      cfg.showAvId = typeof v.showAvId === "boolean" ? v.showAvId : true;
-      cfg.blockTelemetry = typeof v.blockTelemetry === "boolean" ? v.blockTelemetry : false;
-      cfg.stealthLive = typeof v.stealthLive === "boolean" ? v.stealthLive : false;
-      cfg.blockKeywords = Array.isArray(v.blockKeywords) ? v.blockKeywords : [];
-      cfg.blockUpNames = Array.isArray(v.blockUpNames) ? v.blockUpNames : [];
-      cfg.blockReasons = Array.isArray(v.blockReasons) ? v.blockReasons : [];
-      cfg.blockMids = Array.isArray(v.blockMids) ? v.blockMids : [];
-      cfg.hideSidebarKeys = Array.isArray(v.hideSidebarKeys) ? v.hideSidebarKeys : [];
-      cfg.hideHomeTabs = Array.isArray(v.hideHomeTabs) ? v.hideHomeTabs : [];
-      cfg.minDuration = typeof v.minDuration === "number" ? v.minDuration : 0;
-      cfg.minViews = typeof v.minViews === "number" ? v.minViews : 0;
-      cfg.maxAgeDays = typeof v.maxAgeDays === "number" ? v.maxAgeDays : 0;
-      cfg.customCss = typeof v.customCss === "string" ? v.customCss : "";
-      cfg.safeModeOnce = !!v.safeModeOnce;
+      const fallback = defaults();
+      for (const entry of SETTINGS) {
+        if (entry.public === false) continue;
+        cfg[entry.key] = normalize(entry, v[entry.key]) ?? fallback[entry.key];
+      }
       cfg.compat = v.compat || null;
       state.matchers.title = compileMatchers(cfg.blockKeywords);
       state.matchers.upName = compileMatchers(cfg.blockUpNames);
