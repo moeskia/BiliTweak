@@ -658,17 +658,24 @@ html[data-font^="sysfont_"] button,
 html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
 .bila-enhance .bila-dropdown{position:relative;display:inline-block;width:240px;max-width:100%}
 .bila-enhance .bila-dropdown:has([data-bila="cdn-host"]){width:360px}
-.bila-enhance .bila-dropdown input[data-bila="cdn-host"]{width:100%;box-sizing:border-box}
+.bila-enhance .bila-dropdown input[data-bila="cdn-host"]{width:100%;box-sizing:border-box;padding-right:36px}
+.bila-enhance .bila-dropdown>svg.dropdown_select--button--icon{right:12px;top:50%;transform:translateY(-50%) rotate(90deg);pointer-events:none}
 .bila-enhance .bila-dropdown .dropdown_select--button{width:100%}
-.bila-enhance .bila-dropdown-pop{display:none;position:absolute;left:0;top:calc(100% + 4px);width:100%;min-width:220px;max-height:290px;overflow-y:auto;background:var(--bg2,#fff);border:1px solid var(--line_regular,#e3e5e7);border-radius:8px;box-shadow:0 0 30px rgba(0,0,0,.1);padding:8px 0;z-index:50}
+.bila-enhance .bila-dropdown:has([data-bila="font-btn"]),
+.bila-enhance .bila-dropdown:has([data-bila="font-btn"]) .dropdown_select--button{width:240px}
+.bila-enhance .bila-dropdown-pop{display:none;position:absolute;left:0;top:calc(100% + 4px);width:100%;box-sizing:border-box;max-height:290px;overflow-y:auto;background:var(--bg2,#fff);border:1px solid var(--line_regular,#e3e5e7);border-radius:8px;box-shadow:0 0 30px rgba(0,0,0,.1);padding:8px 0;z-index:50}
 .bila-enhance .bila-dropdown-pop.open{display:block}
+.bila-enhance .bila-dropdown-pop.bila-up{top:auto;bottom:calc(100% + 4px)}
 .bila-enhance .bila-dropdown-pop .dropdown_select--option{padding:8px 16px;cursor:pointer}
 .bila-enhance .bila-dropdown-pop .dropdown_select--option:hover{background:rgba(128,128,128,.08)}
-.bila-enhance .bila-dropdown-pop .dropdown_select--option.is-active .dropdown_select--option-title{color:var(--brand_pink,#fb7299)}
+.bila-enhance .bila-dropdown-pop .dropdown_select--option.is-active{background-color:var(--graph_bg_thick)}
 nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-enhance-nav){color:var(--text2,#61666d)!important;font-weight:400!important}
 nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-enhance-nav)::before{display:none!important}
-.bila-enhance textarea.vui_input{font-family:Consolas,monospace;font-size:12px;width:100%;box-sizing:border-box;resize:vertical;height:auto!important;min-height:72px;padding:8px 12px;line-height:18px}
-.bila-enhance textarea[data-bila="custom-css"]{min-height:160px}
+.bila-enhance label.vui_checkbox{display:flex;width:fit-content;align-items:flex-start}
+.bila-enhance label.vui_checkbox .vui_checkbox--input{margin-top:4px}
+.bila-enhance textarea.vui_input{font-family:inherit;font-size:14px;width:100%;box-sizing:border-box;resize:vertical;height:auto!important;min-height:72px;padding:8px 12px;line-height:18px}
+html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
+.bila-enhance textarea[data-bila="custom-css"]{font-family:Consolas,monospace!important;font-size:12px;min-height:160px}
 .bila-avid{color:inherit;font-size:inherit;cursor:pointer;margin-left:8px}
 `;
 
@@ -955,6 +962,28 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
     });
   }
 
+  function closeDropdown(pop) {
+    pop.classList.remove("open", "bila-up");
+  }
+
+  function openDropdown(pop, scrollActive) {
+    pop.classList.remove("bila-up");
+    pop.classList.add("open");
+    const scroller = pop.closest(".settings_content");
+    const dropRect = pop.parentElement.getBoundingClientRect();
+    const scrollerRect = scroller ? scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const bottom = Math.min(window.innerHeight, scrollerRect.bottom);
+    const top = Math.max(0, scrollerRect.top);
+    const height = Math.min(pop.offsetHeight, 290);
+    if (bottom - dropRect.bottom < height && dropRect.top - top > bottom - dropRect.bottom) {
+      pop.classList.add("bila-up");
+    }
+    if (scrollActive) {
+      const opt = pop.querySelector(".is-active");
+      if (opt) pop.scrollTop = opt.offsetTop - pop.clientHeight / 2 + opt.offsetHeight / 2;
+    }
+  }
+
   function populateFonts(sec) {
     const btn = sec.querySelector('[data-bila="font-btn"]');
     const pop = sec.querySelector('[data-bila="font-pop"]');
@@ -979,17 +1008,15 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
         opt.addEventListener("click", async (event) => {
           event.stopPropagation();
           await selectFont(sec, font);
-          pop.classList.remove("open");
+          closeDropdown(pop);
         });
         pop.appendChild(opt);
       }
       btn.addEventListener("click", (event) => {
         event.stopPropagation();
-        pop.classList.toggle("open");
+        if (pop.classList.contains("open")) closeDropdown(pop);
+        else openDropdown(pop, true);
       });
-      document.addEventListener("click", (event) => {
-        if (!sec.contains(event.target)) pop.classList.remove("open");
-      }, true);
     }
 
     if (sec.__bilaFontId === undefined) {
@@ -1037,7 +1064,7 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
     let toggleHtml = "";
     for (const t of FEATURE_TOGGLES) {
       toggleHtml += `
-  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm" style="display:flex">
+  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
     <span class="vui_checkbox--input">
       <input type="checkbox" class="vui_checkbox--input-original" data-bila-toggle="${t.key}">
       <span class="vui_checkbox--input-box"></span>
@@ -1049,7 +1076,7 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
     let sidebarHtml = "";
     for (const s of SIDEBAR_KEYS) {
       sidebarHtml += `
-  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm" style="display:flex">
+  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
     <span class="vui_checkbox--input">
       <input type="checkbox" class="vui_checkbox--input-original" data-bila-side="${s.key}">
       <span class="vui_checkbox--input-box"></span>
@@ -1061,7 +1088,7 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
     let homeTabHtml = "";
     for (const t of HOME_TAB_KEYS) {
       homeTabHtml += `
-  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm" style="display:flex">
+  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
     <span class="vui_checkbox--input">
       <input type="checkbox" class="vui_checkbox--input-original" data-bila-hometab="${t.key}">
       <span class="vui_checkbox--input-box"></span>
@@ -1086,7 +1113,7 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
 </div>
 <div class="mt_md">
   <p class="b_text text2">自动更新：</p>
-  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink">
+  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
     <span class="vui_checkbox--input">
       <input type="checkbox" class="vui_checkbox--input-original" data-bila="noupdate">
       <span class="vui_checkbox--input-box"></span>
@@ -1104,6 +1131,7 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
   <p class="b_text text2">视频 CDN 线路（留空使用默认）：</p>
   <div class="bila-dropdown mt_sm">
     <input type="text" class="vui_input text1" data-bila="cdn-host" placeholder="例如 upos-sz-mirrorcos.bilivideo.com">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" class="dropdown_select--button--icon rotate_90 p_absolute"><path fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="145.067" stroke="currentColor" d="m341.333 170.667 341.334 341.332-341.334 341.335"></path></svg>
     <div class="bila-dropdown-pop" data-bila="cdn-pop"></div>
   </div>
   <p class="b_text text3 mt_sm">保存后对新打开的视频生效</p>
@@ -1111,9 +1139,9 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
 <div class="mt_md">
   <p class="b_text text2">过滤与界面<span class="b_text text3" style="margin-left:8px">部分选项重启后生效</span></p>
 ${toggleHtml}
-  <p class="b_text text2 mt_sm" style="margin-top:16px">侧栏精简：</p>
+  <p class="b_text text2 mt_md">侧栏精简：</p>
 ${sidebarHtml}
-  <p class="b_text text2 mt_sm" style="margin-top:16px">首页顶部标签：</p>
+  <p class="b_text text2 mt_md">首页顶部标签：</p>
 ${homeTabHtml}
 </div>
 <div class="mt_md">
@@ -1182,7 +1210,7 @@ ${homeTabHtml}
         opt.parentElement.querySelectorAll("[data-bila-cdn-host]").forEach((el) => {
           if (el !== opt) el.classList.remove("is-active");
         });
-        cdnPop.classList.remove("open");
+        closeDropdown(cdnPop);
       });
       cdnPop.appendChild(opt);
     }
@@ -1190,16 +1218,20 @@ ${homeTabHtml}
       cdnPop.querySelectorAll("[data-bila-cdn-host]").forEach((el) => {
         el.classList.toggle("is-active", el.getAttribute("data-bila-cdn-host") === cdnInput.value);
       });
-      cdnPop.classList.add("open");
+      openDropdown(cdnPop);
     };
     cdnInput.addEventListener("focus", openCdnPop);
     cdnInput.addEventListener("click", openCdnPop);
-    cdnInput.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") cdnPop.classList.remove("open");
-    });
     document.addEventListener("click", (event) => {
-      if (!sec.contains(event.target)) cdnPop.classList.remove("open");
+      document.querySelectorAll(".bila-enhance .bila-dropdown-pop.open").forEach((pop) => {
+        if (!pop.parentElement.contains(event.target)) closeDropdown(pop);
+      });
     }, true);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        document.querySelectorAll(".bila-enhance .bila-dropdown-pop.open").forEach(closeDropdown);
+      }
+    });
 
     const btn = sec.querySelector('[data-bila="save"]');
     btn.addEventListener("click", async () => {
