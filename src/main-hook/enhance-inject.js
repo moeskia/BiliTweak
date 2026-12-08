@@ -346,7 +346,7 @@
 
   function scrubPlayurl(j) {
     const d = j.data || j.result;
-    const data = d && d.video_info || d;
+    const data = d && (d.video_info || d.playurl_info && d.playurl_info.playurl) || d;
     if (!data || typeof data !== "object") return false;
     let changed = false;
     const dash = data.dash;
@@ -370,9 +370,14 @@
     return changed;
   }
 
+  const PLAYURL_PATHS = [
+    "/x/player/wbi/playurl?", "/x/player/playurl?",
+    "/pgc/player/web/playurl?", "/pgc/player/web/v2/playurl?", "/pgc/player/api/playurl?",
+    "/pugv/player/web/playurl?", "/ogv/player/playview?",
+  ];
+
   function isPlayurlUrl(u) {
-    return typeof u === "string" && (/[/]x\/player\/(?:wbi\/)?playurl[?]/.test(u) ||
-      /[/]pgc\/player\/web\/playurl[?]/.test(u));
+    return typeof u === "string" && PLAYURL_PATHS.some((p) => u.indexOf(p) !== -1);
   }
 
   function isApiUrl(u) {
