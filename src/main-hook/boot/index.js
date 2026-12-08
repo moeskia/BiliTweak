@@ -21,37 +21,25 @@
  * Compatibility is verified against the versions below; publicCfg() exposes the
  * result as a read-only `compat` object so the UI can warn on mismatch.
  */
-(function () {
-  if (global.__BILI_ENHANCE_BOOT__) return;
-  global.__BILI_ENHANCE_BOOT__ = 1;
+if (global.__BILI_ENHANCE_BOOT__) return;
+global.__BILI_ENHANCE_BOOT__ = 1;
 
-  const VERIFIED = { app: ["1.11.0"], electron: ["21.3.3"] };
+const VERIFIED = { app: ["1.11.0"], electron: ["21.3.3"] };
 
-  let electron;
-  try {
-    electron = require("electron");
-  } catch (e) {
-    return;
-  }
-  const { app, webContents, ipcMain } = electron;
-  const fs = require("fs");
-  const os = require("os");
-  const path = require("path");
-  const cp = require("child_process");
-  const Module = require("module");
+let electron;
+try {
+  electron = require("electron");
+} catch (e) {
+  return;
+}
 
-  const ROOT = path.join(process.env.LOCALAPPDATA || os.tmpdir(), "BiliEnhance");
-  const LOG = path.join(ROOT, "hook.log");
-  const CFG_FILE = path.join(ROOT, "settings.json");
+const settings = require("./settings");
+settings.init(electron, VERIFIED);
+if (settings.consumeSafeMode()) return;
+settings.logCompat();
+require("./version").install(electron);
+require("./updater").install();
+require("./ipc").install(electron);
+require("./inject").install(electron);
 
-  function log() {
-    try {
-      const line = "[hook " + new Date().toISOString() + "] " + Array.prototype.join.call(arguments, " ") + "\n";
-      fs.mkdirSync(ROOT, { recursive: true });
-      try {
-        if (fs.statSync(LOG).size > 512 * 1024) fs.writeFileSync(LOG, "");
-      } catch (e) {}
-      fs.appendFileSync(LOG, line);
-    } catch (e) {}
-  }
-
+module.exports = {};

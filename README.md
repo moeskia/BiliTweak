@@ -27,7 +27,7 @@
      - 在设置页构建「增强设置」面板，通过 IPC 读写配置
 ```
 
-架构图中的 `enhance-boot.js` / `enhance-inject.js` 是 asar 内的运行时文件名；它们的源码是 `src/main-hook/boot/` / `src/main-hook/inject/` 下的片段，由 `tools/build-hooks.js` 按文件名顺序拼接生成。
+架构图中的 `enhance-boot.js` / `enhance-inject.js` 是 asar 内的运行时文件名；boot 源码是 `src/main-hook/boot/` 下的 CommonJS 模块，inject 源码仍是 `src/main-hook/inject/` 下按文件名顺序拼接的片段，均由 `tools/build-hooks.js` 生成。
 
 不能只改 `app.asar` 的原因：主窗口加载的是远程页面 `https://bilipc.bilibili.com/index.html`（客户端把它映射到本地服务）。本地 `render/biliapp.html` 只是外壳，所以页面逻辑必须在运行时注入。
 
@@ -37,9 +37,9 @@
 | --- | --- | --- |
 | [src/dll/version_proxy.cpp](src/dll/version_proxy.cpp) | 1 | 导出转发、IAT hook、指纹校验、写 `dll.log` |
 | [src/dll/version.def](src/dll/version.def) | 1 | 17 个导出别名（避免与 `winver.h` 原型冲突） |
-| [src/main-hook/boot/](src/main-hook/boot/) | 2 | 主进程片段：启动与配置、字体、版本伪装、更新拦截、IPC、页面注入 |
+| [src/main-hook/boot/](src/main-hook/boot/) | 2 | 主进程模块：`index.js`（启动顺序）、`log.js`、`settings.js`、`fonts.js`、`version.js`、`updater.js`、`ipc.js`、`inject.js` |
 | [src/main-hook/inject/](src/main-hook/inject/) | 3 | 页面片段：配置、推荐流/评论过滤、URL 改写、请求 hook、分享链接、CSS/DOM、设置 UI、驱动 |
-| [tools/build-hooks.js](tools/build-hooks.js) | 构建 | 按文件名顺序拼接并语法检查 boot / inject 片段，生成两个 hook 脚本 |
+| [tools/build-hooks.js](tools/build-hooks.js) | 构建 | CommonJS 小打包器 + 语法检查；inject 仍为片段拼接 |
 | [tools/asar-patch.js](tools/asar-patch.js) | 构建 | 读取原 asar，加入两个 hook 文件，在入口前插入 `require`，生成补丁 asar 与 `stamp.bin` |
 | [tools/cdp*.js](tools/) | 调试 | 连接 `--remote-debugging-port=9333`：执行 JS、截图、抓异常、导出脚本、注入文件 |
 | [test/verapi_test.cpp](test/verapi_test.cpp) | 测试 | 验证 version.dll 导出转发 |
@@ -47,13 +47,13 @@
 
 ### enhance-boot.js 关键函数
 
-- `10-settings.js` / `50-ipc.js`：`cfg` / `publicCfg()` / `applySettingsPayload()` / `saveCfg()`：配置的默认值、对外视图、校验写入、持久化
-- `50-ipc.js`：`interceptCall(channel, args)`：不调用原监听器、直接返回结果的通道
-- `50-ipc.js`：`resultTransform(channel)`：调用原监听器后改写返回值的通道
-- `50-ipc.js`：`wrapAsyncHandler` / `wrapSyncHandler`：分别包装 `ipcMain.handle` 和 `ipcMain.on`
-- `30-version.js`：`applyUpdaterVersion()`：同步 electron-updater 的 `currentVersion`
-- `20-fonts.js`：`systemFonts()` / `augmentFonts()` / `isSysFont()`：字体枚举与虚拟字体条目
-- `60-inject.js`：`ensure(wc)` / `evalNow(wc)`：对 webContents 注册文档开始注入，并对已加载的页面立即执行一次
+- `settings.js` / `ipc.js`：`cfg` / `publicCfg()` / `applySettingsPayload()` / `saveCfg()`：配置的默认值、对外视图、校验写入、持久化
+- `ipc.js`：`interceptCall(channel, args)`：不调用原监听器、直接返回结果的通道
+- `ipc.js`：`resultTransform(channel)`：调用原监听器后改写返回值的通道
+- `ipc.js`：`wrapAsyncHandler` / `wrapSyncHandler`：分别包装 `ipcMain.handle` 和 `ipcMain.on`
+- `version.js`：`applyUpdaterVersion()`：同步 electron-updater 的 `currentVersion`
+- `fonts.js`：`systemFonts()` / `augmentFonts()` / `isSysFont()`：字体枚举与虚拟字体条目
+- `inject.js`：`ensure(wc)` / `evalNow(wc)`：对 webContents 注册文档开始注入，并对已加载的页面立即执行一次
 
 ### enhance-inject.js 关键函数
 
@@ -128,7 +128,7 @@
 
 ## 不变量与易错点
 
-- **片段构建**：各片段共享同一个 IIFE 作用域，按文件名顺序拼接；新代码放进对应片段，顶层 `return` 只保留在原有位置。运行 `node tools/build-hooks.js` 进行语法检查。
+- **片段构建**：boot 使用 CommonJS 模块，由小打包器封装，模块副作用只由 `index.js` 按顺序初始化；inject 仍为共享同一 IIFE 作用域的片段，按文件名顺序拼接。运行 `node tools/build-hooks.js` 进行语法检查。
 - **原 asar 只读**：第 1 层只重定向，不写入原文件。客户端更新替换 asar 后指纹不再匹配，DLL 自动停止重定向，客户端以原版运行，重新执行 `install.ps1` 即可恢复。
 - **DLL 自识别**：DLL 内嵌 ASCII 标记 `BiliEnhance/version.dll`。安装时会把非本工具的 `version.dll` 备份为 `.bak`，卸载时只恢复这种备份。
 - **重定向范围**：只匹配 `<exe目录>\resources\app.asar`。补丁文件打不开时回退到原文件。Worker 线程每 4 秒给后来加载的 DLL 补 IAT。
@@ -142,7 +142,7 @@
 
 ## 扩展方法
 
-- **新增配置项**：boot 的 `10-settings.js` 中 `cfg` 默认值、加载段、`publicCfg()`，`50-ipc.js` 中 `applySettingsPayload()`；inject 的 `00-config.js` 中 `cfg`、`readCfg()`，`80-settings.js` 中设置面板 / `FEATURE_TOGGLES`、`buildEnhanceSection()` / `syncEnhanceSection()`，以及使用该配置的逻辑所在片段（通常在 `60-styles.js` 的 `applyStyles()` 或 `20-api.js` 的 `rewrite()` 中）。boot 与 inject 两边的默认值必须一致。
+- **新增配置项**：boot 的 `settings.js` 中 `cfg` 默认值、加载段、`publicCfg()` 与 `applySettingsPayload()`；inject 的 `00-config.js` 中 `cfg`、`readCfg()`，`80-settings.js` 中设置面板 / `FEATURE_TOGGLES`、`buildEnhanceSection()` / `syncEnhanceSection()`，以及使用该配置的逻辑所在片段（通常在 `60-styles.js` 的 `applyStyles()` 或 `20-api.js` 的 `rewrite()` 中）。boot 与 inject 两边的默认值必须一致。
 - **覆盖新的广告接口**：`isApiUrl` 加 URL，`isAdItem` 或专用的 scrub 函数加字段规则。
 - **覆盖新的广告位**：在 `applyStyles()` 对应开关的 CSS 中加选择器。
 - **拦截新的 IPC**：不需要原结果的放进 `interceptCall`，需要改写原结果的放进 `resultTransform`。
@@ -153,6 +153,8 @@
 依赖 x64 MinGW g++（自动查找 `D:\DevTools\msys64\mingw64\bin\g++.exe` 或 PATH，也可用 `-Gpp` 指定）和 Node.js。
 
 ```powershell
+node tools/build-hooks.js                       # 构建 hook 并语法检查
+node tools/cdp-selftest.js                      # 黑盒回归（需要客户端开放 CDP 9333）
 pwsh -File build.ps1                                  # 编译 dist\version.dll
 pwsh -File build.ps1 -Asar "<安装目录>\resources\app.asar"   # 同时重建 dist\app.patch.asar
 pwsh -File install.ps1 [-InstallDir <dir>] [-DataDir <dir>]
