@@ -120,7 +120,10 @@ function init(electron, VERIFIED) {
 function consumeSafeMode() {
   if (!cfg.safeModeOnce) return false;
   cfg.safeModeOnce = false;
-  try { fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 2)); } catch (e) {}
+  // Two main processes run boot per launch; the first reaches ready and exits without a window, so only clear the flag in the one that opens a window.
+  app.once("browser-window-created", function () {
+    try { fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 2)); } catch (e) {}
+  });
   log("safe mode: skipped all hooks for this launch");
   return true;
 }
