@@ -23,6 +23,13 @@
      并包住 `electron-updater` 的 `checkForUpdates` / `downloadUpdate` / `quitAndInstall`
    - 伪装版本号：留空用真实版本；填写后 `app/version`、`app/getAppInfo.version`、`install_version`、
      关于页“当前版本”都显示伪装的版本；同时覆盖 `app.getVersion()` 和 electron-updater 的 `currentVersion`，更新检测会按伪装版本比较（例如 9.9.9 时日志为 `Update for version 9.9.9 is not available`）
+   - 过滤与界面：逐项开关接口层广告过滤、页面广告 CSS、侧栏游戏入口、推荐流直播/番剧/课程卡片过滤、播放器片尾推荐/充电/关注浮层隐藏、评论区商品推广去除、埋点上报拦截
+   - 推荐屏蔽：按标题关键字（支持正则）、UP 主 mid、最短时长过滤推荐流
+   - 自定义 CSS：任意样式文本，保存后立即注入所有页面
+   - 版本自检：未经验证的客户端版本会在增强设置顶部显示警告
+4. **安全模式**：勾选「下次启动临时禁用全部增强（仅一次）」后，下一次启动会跳过所有 hook
+   （不注入页面脚本、不改版本号、不接管 IPC），并在日志写入 `safe mode: skipped all hooks for this launch`，
+   标志位自动复位，第三次启动恢复正常
 
 截图：`docs/home-installed.png`（首页无广告）、`docs/settings-enhance-v2.png`
 （增强设置的实际样式，截图为测试值：Times New Roman；下拉展开样式见 `docs/settings-enhance-dropdown.png`；
@@ -73,14 +80,26 @@ docs/                            验证截图
 {
   "disableUpdate": false,
   "fakeVersion": "",
-  "systemFont": null
+  "systemFont": null,
+  "filterFeedAds": true,
+  "hidePageAds": true,
+  "hideGameEntry": true,
+  "hideLivePgcCards": false,
+  "hidePlayerOverlays": true,
+  "hideCommentAds": true,
+  "blockTelemetry": false,
+  "blockKeywords": [],
+  "blockMids": [],
+  "minDuration": 0,
+  "customCss": "",
+  "safeModeOnce": false
 }
 ```
 
 页面通过白名单通道读写同一份配置：
 
-- `store/getData("biliadblock.settings")` → 当前配置
-- `store/setData("biliadblock.settings", { disableUpdate, fakeVersion })` → 保存并立即生效
+- `store/getData("biliadblock.settings")` → 当前配置（含只读 `compat: { app, electron, verified }`）
+- `store/setData("biliadblock.settings", { ... })` → 保存并立即生效，未传的键保持不变
 - 字体选择走 `config/setSystemFont`；`sysfont_<hex>` 条目由 main 钩子生成并接管，
   其余（系统默认 / HarmonyOS）仍交给客户端原逻辑
 
@@ -189,3 +208,12 @@ DLL 自动放弃重定向（客户端正常运行，增强失效）。重新执�
   `addScriptToEvaluateOnNewDocument failed: target closed while handling command`，
   来自一闪而过的 splash 窗口，不影响主窗口/播放器窗口的注入。
 - 伪装版本号不会改变更新源比较结果之外的任何文件；禁止更新默认关闭。
+- 开屏广告（hideSplash）：此客户端版本未观察到启动 splash 页面或请求，无此功能。
+- 热搜隐藏（hideSearchHot）：搜索框占位符为静态文本，无热搜 API，无此功能。
+- 评论区是 Shadow DOM 组件（`<bili-comments>`），商品推广通过 JSON 层过滤（`hideCommentAds`），
+  普通 CSS 无法穿透 Shadow DOM。未登录时评论组件不发起请求，推广卡片路径未经实测。
+- 推荐流直播/番剧/课程卡片（hideLivePgcCards）：此版本 feed 中未观察到 live/pgc 卡片，
+  过滤逻辑基于字段匹配（`goto`/`card_goto`/`room_info`），形状未经实测。
+- 埋点拦截（blockTelemetry）不覆盖 `<script>` 标签加载的 SDK（如 bili-collect.js），
+  仅拦截 fetch/XHR/sendBeacon 发出的 `data.bilibili.com/v2/log/` 和 `polaris_web_conf/` 请求。
+  不拦截 `/x/click-interface/web/heartbeat`（观看历史心跳）。
