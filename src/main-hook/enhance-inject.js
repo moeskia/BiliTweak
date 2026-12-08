@@ -1,7 +1,7 @@
 (() => {
   "use strict";
-  if (window.__BILI_ADBLOCK_V2__) return;
-  Object.defineProperty(window, "__BILI_ADBLOCK_V2__", { value: 1, enumerable: false });
+  if (window.__BILI_ENHANCE_V2__) return;
+  Object.defineProperty(window, "__BILI_ENHANCE_V2__", { value: 1, enumerable: false });
 
   /* ------------------------------------------------------------------ config (read at call time) */
 
@@ -47,7 +47,7 @@
     try {
       const b = bridge();
       if (!b) return cfg;
-      const v = b.callNativeSync("store/getData", "biliadblock.settings");
+      const v = b.callNativeSync("store/getData", "bilienhance.settings");
       if (v && typeof v === "object") {
         cfg.disableUpdate = !!v.disableUpdate;
         cfg.fakeVersion = typeof v.fakeVersion === "string" ? v.fakeVersion : "";
@@ -464,7 +464,7 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
   }
 
   function applyStyles() {
-    ensureStyle("bila-adblock-style", CSS_BASE);
+    ensureStyle("bila-enhance-style", CSS_BASE);
     if (cfg.hidePageAds) ensureStyle("bila-ad-style", CSS_ADS);
     else removeStyle("bila-ad-style");
     if (cfg.hideGameEntry) ensureStyle("bila-game-style", CSS_GAME);
@@ -773,7 +773,7 @@ ${toggleHtml}
           const el = sec.querySelector('[data-bila-toggle="' + t.key + '"]');
           payload[t.key] = el ? el.checked : true;
         }
-        await b.callNative("store/setData", "biliadblock.settings", payload);
+        await b.callNative("store/setData", "bilienhance.settings", payload);
         readCfg();
         applyStyles();
         status(sec, "save-status", "已保存");

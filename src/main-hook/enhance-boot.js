@@ -1,14 +1,14 @@
 "use strict";
 /*
- * adblock-boot.js — main-process half of BiliAdBlock.
+ * enhance-boot.js — main-process half of BiliEnhance.
  *
  * Loaded by a require() prepended to /index.js and /main/index.js inside the
  * rebuilt app.asar. Responsibilities:
  *
- *   1. inject adblock-inject.js into every webContents at document start
+ *   1. inject enhance-inject.js into every webContents at document start
  *   2. expose all installed Windows font families through system/getFontsInfo
  *      and intercept config/setSystemFont for the synthetic "sysfont_*" entries
- *   3. honour settings stored in %LOCALAPPDATA%\BiliAdBlock\settings.json:
+ *   3. honour settings stored in %LOCALAPPDATA%\BiliEnhance\settings.json:
  *        - disableUpdate: block update IPC and electron-updater calls
  *        - fakeVersion:   spoof app/version + app/getAppInfo.version
  *        - filterFeedAds/hidePageAds/hideGameEntry: per-feature ad/UI toggles
@@ -16,14 +16,14 @@
  *        - customCss: user-supplied CSS injected into every page
  *        - safeModeOnce:  skip all hooks for the next single launch
  *      The renderer reads/writes that object through store/getData /
- *      store/setData with the key "biliadblock.settings".
+ *      store/setData with the key "bilienhance.settings".
  *
  * Compatibility is verified against the versions below; publicCfg() exposes the
  * result as a read-only `compat` object so the UI can warn on mismatch.
  */
 (function () {
-  if (global.__BILI_ADBLOCK_BOOT__) return;
-  global.__BILI_ADBLOCK_BOOT__ = 1;
+  if (global.__BILI_ENHANCE_BOOT__) return;
+  global.__BILI_ENHANCE_BOOT__ = 1;
 
   const VERIFIED = { app: ["1.11.0"], electron: ["21.3.3"] };
 
@@ -40,7 +40,7 @@
   const cp = require("child_process");
   const Module = require("module");
 
-  const ROOT = path.join(process.env.LOCALAPPDATA || os.tmpdir(), "BiliAdBlock");
+  const ROOT = path.join(process.env.LOCALAPPDATA || os.tmpdir(), "BiliEnhance");
   const LOG = path.join(ROOT, "hook.log");
   const CFG_FILE = path.join(ROOT, "settings.json");
 
@@ -381,7 +381,7 @@
     if (typeof v.customCss === "string") cfg.customCss = v.customCss.slice(0, 65536);
     if (typeof v.safeModeOnce === "boolean") cfg.safeModeOnce = v.safeModeOnce;
     saveCfg();
-    broadcast("biliadblock/settingsChange", publicCfg());
+    broadcast("bilienhance/settingsChange", publicCfg());
     log("settings changed:",
       "disableUpdate=" + !!cfg.disableUpdate,
       "fakeVersion=" + (cfg.fakeVersion || ""),
@@ -407,8 +407,8 @@
       log("update IPC blocked:", channel);
       return { value: true };
     }
-    if (channel === "store/getData" && args[0] === "biliadblock.settings") return { value: publicCfg() };
-    if (channel === "store/setData" && args[0] === "biliadblock.settings") return { value: applySettingsPayload(args[1]) };
+    if (channel === "store/getData" && args[0] === "bilienhance.settings") return { value: publicCfg() };
+    if (channel === "store/setData" && args[0] === "bilienhance.settings") return { value: applySettingsPayload(args[1]) };
     if (channel === "config/getSystemFont" && cfg.systemFont) return { value: cfg.systemFont };
     if (channel === "config/setSystemFont") {
       const font = args[0];
@@ -498,7 +498,7 @@
 
   let source = "";
   try {
-    source = fs.readFileSync(path.join(__dirname, "adblock-inject.js"), "utf8");
+    source = fs.readFileSync(path.join(__dirname, "enhance-inject.js"), "utf8");
   } catch (e) {
     log("payload read failed:", e && e.message);
   }

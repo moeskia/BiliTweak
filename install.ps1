@@ -1,12 +1,12 @@
 #requires -Version 7.0
 <#
-  install.ps1 — install the version.dll ad-block loader for 哔哩哔哩 PC client.
+  install.ps1 — install the version.dll enhance loader for 哔哩哔哩 PC client.
 
   What it does:
-    1. rebuilds resources\app.asar into %LOCALAPPDATA%\BiliAdBlock\app.patch.asar
-       (with /main/adblock-boot.js + /main/adblock-inject.js, and a one-line
+    1. rebuilds resources\app.asar into %LOCALAPPDATA%\BiliEnhance\app.patch.asar
+       (with /main/enhance-boot.js + /main/enhance-inject.js, and a one-line
         require() prepended to /index.js and /main/index.js)
-    2. writes %LOCALAPPDATA%\BiliAdBlock\stamp.bin (size + FILETIME of the installed asar)
+    2. writes %LOCALAPPDATA%\BiliEnhance\stamp.bin (size + FILETIME of the installed asar)
     3. copies version.dll into the application directory
 
   The original app.asar is never modified. After an app update the fingerprint no
@@ -26,7 +26,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 
-if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA "BiliAdBlock" }
+if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA "BiliEnhance" }
 
 function Test-Admin {
   $id = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -85,11 +85,11 @@ function Test-BiliDll([string]$Path) {
   if (-not (Test-Path $Path)) { return $false }
   try {
     $s = [IO.File]::ReadAllText($Path, [Text.Encoding]::Unicode)
-    if ($s.Contains("BiliAdBlock")) { return $true }
+    if ($s.Contains("BiliEnhance")) { return $true }
   } catch {}
   try {
     $s = [IO.File]::ReadAllText($Path, [Text.Encoding]::ASCII)
-    return $s.Contains("BiliAdBlock")
+    return $s.Contains("BiliEnhance")
   } catch { return $false }
 }
 

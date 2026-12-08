@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /*
- * asar-patch.js — rebuild Electron app.asar with the BiliAdBlock main-process hook.
+ * asar-patch.js — rebuild Electron app.asar with the BiliEnhance main-process hook.
  *
  * usage:
  *   node tools/asar-patch.js --src "C:\Program Files\bilibili\resources\app.asar" \
- *                            --out "%LOCALAPPDATA%\BiliAdBlock\app.patch.asar"
+ *                            --out "%LOCALAPPDATA%\BiliEnhance\app.patch.asar"
  *
  * The rebuilt archive keeps every original entry byte-identical except:
- *   /main/index.js        -> prepends: require("./adblock-boot.js");
- *   /main/adblock-boot.js -> new: main-process hook
- *   /main/adblock-inject.js -> new: page payload evaluated at document start
+ *   /main/index.js        -> prepends: require("./enhance-boot.js");
+ *   /main/enhance-boot.js -> new: main-process hook
+ *   /main/enhance-inject.js -> new: page payload evaluated at document start
  */
 "use strict";
 
@@ -58,8 +58,8 @@ function main() {
     throw new Error("unexpected asar layout: /main/index.js missing");
   }
 
-  const boot = fs.readFileSync(path.join(hookDir, "adblock-boot.js"));
-  const inject = fs.readFileSync(path.join(hookDir, "adblock-inject.js"));
+  const boot = fs.readFileSync(path.join(hookDir, "enhance-boot.js"));
+  const inject = fs.readFileSync(path.join(hookDir, "enhance-inject.js"));
 
   // Build a fresh tree: {files:{name: node}}, node = {files} or {size,offset|unpacked,executable}
   const dst = { files: {} };
@@ -98,9 +98,9 @@ function main() {
       }
       let data = readEntry(archive, child);
       if (childPath === "/main/index.js") {
-        data = Buffer.concat([Buffer.from('require("./adblock-boot.js");\n', "utf8"), data]);
+        data = Buffer.concat([Buffer.from('require("./enhance-boot.js");\n', "utf8"), data]);
       } else if (childPath === "/index.js") {
-        data = Buffer.concat([Buffer.from('require("./main/adblock-boot.js");\n', "utf8"), data]);
+        data = Buffer.concat([Buffer.from('require("./main/enhance-boot.js");\n', "utf8"), data]);
       }
       put(dstNode, name, { data, executable: child.executable });
     }
@@ -108,8 +108,8 @@ function main() {
 
   copyTree(root, dst, "");
 
-  put(dst.files.main, "adblock-boot.js", { data: boot });
-  put(dst.files.main, "adblock-inject.js", { data: inject });
+  put(dst.files.main, "enhance-boot.js", { data: boot });
+  put(dst.files.main, "enhance-inject.js", { data: inject });
 
   const json = Buffer.from(JSON.stringify(dst), "utf8");
   const paddedLen = (json.length + 3) & ~3;

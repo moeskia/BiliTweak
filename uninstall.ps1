@@ -1,6 +1,6 @@
 #requires -Version 7.0
 <#
-  uninstall.ps1 — remove the version.dll ad-block loader.
+  uninstall.ps1 — remove the version.dll enhance loader.
   The client's own files were never modified, only the extra DLL is removed.
 #>
 param(
@@ -10,7 +10,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA "BiliAdBlock" }
+if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA "BiliEnhance" }
 
 $id = [Security.Principal.WindowsIdentity]::GetCurrent()
 $isAdmin = (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole(
@@ -30,11 +30,11 @@ function Test-BiliDll([string]$Path) {
   if (-not (Test-Path $Path)) { return $false }
   try {
     $s = [IO.File]::ReadAllText($Path, [Text.Encoding]::Unicode)
-    if ($s.Contains("BiliAdBlock")) { return $true }
+    if ($s.Contains("BiliEnhance")) { return $true }
   } catch {}
   try {
     $s = [IO.File]::ReadAllText($Path, [Text.Encoding]::ASCII)
-    return $s.Contains("BiliAdBlock")
+    return $s.Contains("BiliEnhance")
   } catch { return $false }
 }
 

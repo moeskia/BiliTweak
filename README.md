@@ -1,9 +1,9 @@
-# BiliAdBlock
+# BiliEnhance
 
 通过 `version.dll` 代理注入，增强哔哩哔哩 Windows PC 客户端：去广告、调整侧栏、字体替换、禁止更新、伪装版本号、推荐流屏蔽、自定义 CSS。不修改客户端安装目录下的任何原始文件（只新增一个 `version.dll`）。
 
 - 目标：哔哩哔哩 PC 客户端 v1.11.0，Electron 21.3.3，x64，默认安装于 `C:\Program Files\bilibili`
-- 兼容性白名单：[adblock-boot.js](src/main-hook/adblock-boot.js) 中的 `VERIFIED`；版本不符时 UI 显示警告，但仍会运行
+- 兼容性白名单：[enhance-boot.js](src/main-hook/enhance-boot.js) 中的 `VERIFIED`；版本不符时 UI 显示警告，但仍会运行
 
 ## 架构
 
@@ -12,16 +12,16 @@
 ```text
 [1] version.dll（原生，安装目录）
      转发系统 version.dll 导出；hook CreateFileW/CreateFile2
-     把 resources\app.asar 重定向到 %LOCALAPPDATA%\BiliAdBlock\app.patch.asar
+     把 resources\app.asar 重定向到 %LOCALAPPDATA%\BiliEnhance\app.patch.asar
         │
         ▼
-[2] adblock-boot.js（Electron main 进程，位于补丁 asar 内）
+[2] enhance-boot.js（Electron main 进程，位于补丁 asar 内）
      - 通过 CDP 的 Page.addScriptToEvaluateOnNewDocument 给每个 webContents 注入 [3]
      - 包装 ipcMain.handle / ipcMain.on，拦截或改写指定 IPC 通道
      - 持有并持久化 settings.json，修改后广播给页面
         │
         ▼
-[3] adblock-inject.js（页面，文档开始时执行）
+[3] enhance-inject.js（页面，文档开始时执行）
      - 包装 fetch/XHR：在 JSON 层剔除广告、按规则屏蔽、拦截埋点
      - 注入 CSS、修改 DOM（侧栏、播放器浮层）
      - 在设置页构建「增强设置」面板，通过 IPC 读写配置
@@ -35,14 +35,14 @@
 | --- | --- | --- |
 | [src/dll/version_proxy.cpp](src/dll/version_proxy.cpp) | 1 | 导出转发、IAT hook、指纹校验、写 `dll.log` |
 | [src/dll/version.def](src/dll/version.def) | 1 | 17 个导出别名（避免与 `winver.h` 原型冲突） |
-| [src/main-hook/adblock-boot.js](src/main-hook/adblock-boot.js) | 2 | 配置、IPC 拦截、注入、字体枚举、更新/版本控制 |
-| [src/main-hook/adblock-inject.js](src/main-hook/adblock-inject.js) | 3 | 接口过滤、CSS/DOM、增强设置 UI |
+| [src/main-hook/enhance-boot.js](src/main-hook/enhance-boot.js) | 2 | 配置、IPC 拦截、注入、字体枚举、更新/版本控制 |
+| [src/main-hook/enhance-inject.js](src/main-hook/enhance-inject.js) | 3 | 接口过滤、CSS/DOM、增强设置 UI |
 | [tools/asar-patch.js](tools/asar-patch.js) | 构建 | 读取原 asar，加入两个 hook 文件，在入口前插入 `require`，生成补丁 asar 与 `stamp.bin` |
 | [tools/cdp*.js](tools/) | 调试 | 连接 `--remote-debugging-port=9333`：执行 JS、截图、抓异常、导出脚本、注入文件 |
 | [test/verapi_test.cpp](test/verapi_test.cpp) | 测试 | 验证 version.dll 导出转发 |
 | [build.ps1](build.ps1) / [install.ps1](install.ps1) / [uninstall.ps1](uninstall.ps1) | 部署 | 编译、安装（自动 UAC 提权）、卸载 |
 
-### adblock-boot.js 关键函数
+### enhance-boot.js 关键函数
 
 - `cfg` / `publicCfg()` / `applySettingsPayload()` / `saveCfg()`：配置的默认值、对外视图、校验写入、持久化
 - `interceptCall(channel, args)`：不调用原监听器、直接返回结果的通道
@@ -52,7 +52,7 @@
 - `systemFonts()` / `augmentFonts()` / `isSysFont()`：字体枚举与虚拟字体条目
 - `ensure(wc)` / `evalNow(wc)`：对 webContents 注册文档开始注入，并对已加载的页面立即执行一次
 
-### adblock-inject.js 关键函数
+### enhance-inject.js 关键函数
 
 - `readCfg()`：通过 `biliBridgePc.callNativeSync("store/getData", ...)` 同步拉取配置
 - 接口过滤：`isApiUrl` → `rewrite` → `scrubFeed`（`isAdItem` / `isBlocked` / `isLivePgcItem`）、`scrubComments`
@@ -66,7 +66,7 @@
 
 ### 配置
 
-文件为 `%LOCALAPPDATA%\BiliAdBlock\settings.json`。以下是默认值；读取时类型不符的键会被忽略：
+文件为 `%LOCALAPPDATA%\BiliEnhance\settings.json`。以下是默认值；读取时类型不符的键会被忽略：
 
 ```jsonc
 {
@@ -92,8 +92,8 @@
 
 | 通道 | 行为 |
 | --- | --- |
-| `store/getData("biliadblock.settings")` | 返回 `publicCfg()`，附带只读的 `compat: {app, electron, verified}` |
-| `store/setData("biliadblock.settings", partial)` | 合并写入，未传的键保持不变，然后广播 `biliadblock/settingsChange` |
+| `store/getData("bilienhance.settings")` | 返回 `publicCfg()`，附带只读的 `compat: {app, electron, verified}` |
+| `store/setData("bilienhance.settings", partial)` | 合并写入，未传的键保持不变，然后广播 `bilienhance/settingsChange` |
 | `system/getFontsInfo` | 在原列表后追加系统字体族（`dataFont = "sysfont_" + UTF-8 hex`） |
 | `config/getSystemFont` / `config/setSystemFont` | `sysfont_*` 由 hook 处理，并广播 `config/systemFontChange`；其他字体交还原逻辑 |
 | `app/version` / `app/getAppInfo` | 设置了 `fakeVersion` 时改写 `version` / `install_version` |
@@ -101,7 +101,7 @@
 
 页面通过 `html[data-font]` 和 CSS 变量 `--bila-sysfont` 应用字体。
 
-### 运行时文件（`%LOCALAPPDATA%\BiliAdBlock\`）
+### 运行时文件（`%LOCALAPPDATA%\BiliEnhance\`）
 
 | 文件 | 说明 |
 | --- | --- |
@@ -114,7 +114,7 @@
 ## 不变量与易错点
 
 - **原 asar 只读**：第 1 层只重定向，不写入原文件。客户端更新替换 asar 后指纹不再匹配，DLL 自动停止重定向，客户端以原版运行，重新执行 `install.ps1` 即可恢复。
-- **DLL 自识别**：DLL 内嵌 ASCII 标记 `BiliAdBlock/version.dll`。安装时会把非本工具的 `version.dll` 备份为 `.bak`，卸载时只恢复这种备份。
+- **DLL 自识别**：DLL 内嵌 ASCII 标记 `BiliEnhance/version.dll`。安装时会把非本工具的 `version.dll` 备份为 `.bak`，卸载时只恢复这种备份。
 - **重定向范围**：只匹配 `<exe目录>\resources\app.asar`。补丁文件打不开时回退到原文件。Worker 线程每 4 秒给后来加载的 DLL 补 IAT。
 - **同步 IPC**：`ipcMain.on` 对应 `sendSync`，必须在监听器设置 `event.returnValue` 时同步完成改写（`wrapSyncHandler` 用 Proxy 的 set 陷阱实现），否则会丢失回复或死锁。
 - **伪装版本**：需要同时覆盖 `app.getVersion()`，并把 updater 的 `currentVersion` 设为**字符串**（传 SemVer 对象会报 `Invalid version. Must be a string`）。不合法的 semver 只用于界面显示，不参与更新比较。
@@ -149,7 +149,7 @@ pwsh -File uninstall.ps1 [-InstallDir <dir>] [-DataDir <dir>]
 验证方法：给客户端加启动参数 `--remote-debugging-port=9333`（正常启动不开放端口），然后执行：
 
 ```powershell
-node tools/cdp-eval.js "JSON.stringify({v2:!!window.__BILI_ADBLOCK_V2__,font:document.documentElement.getAttribute('data-font')})"
+node tools/cdp-eval.js "JSON.stringify({v2:!!window.__BILI_ENHANCE_V2__,font:document.documentElement.getAttribute('data-font')})"
 node tools/cdp-screenshot.js docs/out.png
 ```
 

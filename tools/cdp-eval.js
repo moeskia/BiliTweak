@@ -2,7 +2,7 @@
 /*
  * cdp-eval.js — evaluate JS in the running client's main window.
  *
- *   node tools/cdp-eval.js "JSON.stringify({flag:!!window.__BILI_ADBLOCK_V1__})"
+ *   node tools/cdp-eval.js "JSON.stringify({flag:!!window.__BILI_ENHANCE_V1__})"
  *
  * The client must be started with --remote-debugging-port=9333 (set PORT to change).
  */
