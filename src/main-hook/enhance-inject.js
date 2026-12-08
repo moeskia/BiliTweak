@@ -10,6 +10,7 @@
     fakeVersion: "",
     cdnHost: "",
     filterFeedAds: true,
+    filterPromotedVideos: true,
     hidePageAds: true,
     hideGameEntry: true,
     hideLivePgcCards: false,
@@ -20,6 +21,8 @@
     blockTelemetry: false,
     stealthLive: false,
     blockKeywords: [],
+    blockUpNames: [],
+    blockReasons: [],
     blockMids: [],
     hideSidebarKeys: [],
     minDuration: 0,
@@ -31,6 +34,8 @@
   };
   let cfgLoaded = false;
   let compiledMatchers = [];
+  let compiledUpNameMatchers = [];
+  let compiledReasonMatchers = [];
 
   function bridge() {
     return window.biliBridgePc || null;
@@ -60,6 +65,7 @@
         cfg.fakeVersion = typeof v.fakeVersion === "string" ? v.fakeVersion : "";
         cfg.cdnHost = typeof v.cdnHost === "string" ? v.cdnHost : "";
         cfg.filterFeedAds = typeof v.filterFeedAds === "boolean" ? v.filterFeedAds : true;
+        cfg.filterPromotedVideos = typeof v.filterPromotedVideos === "boolean" ? v.filterPromotedVideos : true;
         cfg.hidePageAds = typeof v.hidePageAds === "boolean" ? v.hidePageAds : true;
         cfg.hideGameEntry = typeof v.hideGameEntry === "boolean" ? v.hideGameEntry : true;
         cfg.hideLivePgcCards = typeof v.hideLivePgcCards === "boolean" ? v.hideLivePgcCards : false;
@@ -70,6 +76,8 @@
         cfg.blockTelemetry = typeof v.blockTelemetry === "boolean" ? v.blockTelemetry : false;
         cfg.stealthLive = typeof v.stealthLive === "boolean" ? v.stealthLive : false;
         cfg.blockKeywords = Array.isArray(v.blockKeywords) ? v.blockKeywords : [];
+        cfg.blockUpNames = Array.isArray(v.blockUpNames) ? v.blockUpNames : [];
+        cfg.blockReasons = Array.isArray(v.blockReasons) ? v.blockReasons : [];
         cfg.blockMids = Array.isArray(v.blockMids) ? v.blockMids : [];
         cfg.hideSidebarKeys = Array.isArray(v.hideSidebarKeys) ? v.hideSidebarKeys : [];
         cfg.minDuration = typeof v.minDuration === "number" ? v.minDuration : 0;
@@ -79,6 +87,8 @@
         cfg.safeModeOnce = !!v.safeModeOnce;
         cfg.compat = v.compat || null;
         compiledMatchers = compileMatchers(cfg.blockKeywords);
+        compiledUpNameMatchers = compileMatchers(cfg.blockUpNames);
+        compiledReasonMatchers = compileMatchers(cfg.blockReasons);
         cfgLoaded = true;
       }
     } catch (e) {}
@@ -120,12 +130,18 @@
     return false;
   }
 
+  function isAdDropped(x) {
+    if (!isAdItem(x)) return false;
+    const promoted = !!(x.business_info && x.business_info.archive && x.business_info.archive.aid);
+    return promoted ? cfg.filterPromotedVideos : cfg.filterFeedAds;
+  }
+
   // Second pass: add extra JSON/CSS rule groups keyed by future toggle names.
   const EXTRA_RULES = {};
 
   function hasBlockRules() {
-    return (cfg.blockKeywords.length > 0) || (cfg.blockMids.length > 0) || (cfg.minDuration > 0) ||
-      (cfg.minViews > 0) || (cfg.maxAgeDays > 0);
+    return (cfg.blockKeywords.length > 0) || (cfg.blockUpNames.length > 0) || (cfg.blockReasons.length > 0) ||
+      (cfg.blockMids.length > 0) || (cfg.minDuration > 0) || (cfg.minViews > 0) || (cfg.maxAgeDays > 0);
   }
 
   function itemTitle(x) {
@@ -157,13 +173,13 @@
     return x && typeof x.pubdate === "number" && Number.isFinite(x.pubdate) ? x.pubdate : null;
   }
 
-  function matchKeyword(title) {
-    const lower = title.toLowerCase();
-    for (const m of compiledMatchers) {
+  function matchKeyword(text, matchers) {
+    const lower = text.toLowerCase();
+    for (const m of matchers) {
       if (typeof m === "string") {
         if (lower.indexOf(m) !== -1) return true;
       } else if (m && typeof m.test === "function") {
-        try { if (m.test(title)) return true; } catch (e) {}
+        try { if (m.test(text)) return true; } catch (e) {}
       }
     }
     return false;
@@ -189,7 +205,11 @@
       const pubdate = itemPubdate(x);
       if (pubdate !== null && Date.now() / 1000 - pubdate > cfg.maxAgeDays * 86400) return true;
     }
-    if (compiledMatchers.length > 0 && matchKeyword(title)) return true;
+    if (compiledMatchers.length > 0 && matchKeyword(title, compiledMatchers)) return true;
+    const upName = x.owner && typeof x.owner.name === "string" ? x.owner.name : "";
+    if (upName && compiledUpNameMatchers.length > 0 && matchKeyword(upName, compiledUpNameMatchers)) return true;
+    const reason = x.rcmd_reason && typeof x.rcmd_reason.content === "string" ? x.rcmd_reason.content : "";
+    if (reason && compiledReasonMatchers.length > 0 && matchKeyword(reason, compiledReasonMatchers)) return true;
     return false;
   }
 
@@ -209,7 +229,7 @@
     if (Array.isArray(j.data)) {
       const before = j.data.length;
       const kept = j.data.filter((x) => {
-        if (cfg.filterFeedAds && isAdItem(x)) return false;
+        if (isAdDropped(x)) return false;
         if (blockOk && cfg.hideLivePgcCards && isLivePgcItem(x)) return false;
         if (blockOk && isBlocked(x)) return false;
         return true;
@@ -223,7 +243,7 @@
         if (Array.isArray(d[k])) {
           const before = d[k].length;
           const kept = d[k].filter((x) => {
-            if (cfg.filterFeedAds && isAdItem(x)) return false;
+            if (isAdDropped(x)) return false;
             if (blockOk && cfg.hideLivePgcCards && isLivePgcItem(x)) return false;
             if (blockOk && isBlocked(x)) return false;
             return true;
@@ -372,7 +392,7 @@
     if (typeof text !== "string") return text;
     if (!cfgLoaded) readCfg();
     const feed = isFeedUrl(url), reply = isReplyUrl(url);
-    const needAd = cfg.filterFeedAds && HIT_HINT.test(text);
+    const needAd = (cfg.filterFeedAds || cfg.filterPromotedVideos) && HIT_HINT.test(text);
     const needFeedRules = feed && (hasBlockRules() || cfg.hideLivePgcCards);
     const needReply = reply && cfg.hideCommentAds && REPLY_HIT.test(text);
     const needPlayurl = cfg.cdnHost && isPlayurlUrl(url);
@@ -511,7 +531,7 @@
               if (typeof r === "string") return self.__bili_filter(r);
               if (r && typeof r === "object" && isApiUrl(u)) {
                 if (!cfgLoaded) readCfg();
-                if (cfg.filterFeedAds || (isFeedUrl(u) && (hasBlockRules() || cfg.hideLivePgcCards))) {
+                if (cfg.filterFeedAds || cfg.filterPromotedVideos || (isFeedUrl(u) && (hasBlockRules() || cfg.hideLivePgcCards))) {
                   scrubFeed(r, isFeedUrl(u));
                 }
                 if (isReplyUrl(u) && cfg.hideCommentAds) {
@@ -864,7 +884,8 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
   /* ------------------------------------------------------------------ settings panel */
 
   const FEATURE_TOGGLES = [
-    { key: "filterFeedAds", label: "接口层广告过滤（推荐流 / 运营位）" },
+    { key: "filterFeedAds", label: "接口层广告过滤（推荐流硬广 / 运营位）" },
+    { key: "filterPromotedVideos", label: "推荐流隐藏推广视频（带稿件的商业推广）" },
     { key: "hidePageAds", label: "页面广告元素隐藏（CSS + 清扫）" },
     { key: "hideGameEntry", label: "隐藏侧栏「游戏」入口" },
     { key: "hideLivePgcCards", label: "推荐流隐藏直播 / 番剧 / 课程卡片" },
@@ -1039,6 +1060,10 @@ ${sidebarHtml}
   <p class="b_text text2">推荐屏蔽：</p>
   <p class="b_text text3 mt_sm">标题关键字（每行一个；/正则/flags 形式按正则匹配）</p>
   <textarea class="vui_input text1 mt_sm" data-bila="block-keywords" rows="4" placeholder="每行一个关键字或 /pattern/flags"></textarea>
+  <p class="b_text text3 mt_sm">UP 主名（每行一个；/正则/flags 形式按正则匹配）</p>
+  <textarea class="vui_input text1 mt_sm" data-bila="block-upnames" rows="3" placeholder="每行一个 UP 主名或 /pattern/flags"></textarea>
+  <p class="b_text text3 mt_sm">推荐理由（如“已关注”“1万点赞”；同样支持正则）</p>
+  <textarea class="vui_input text1 mt_sm" data-bila="block-reasons" rows="3" placeholder="每行一个推荐理由或 /pattern/flags"></textarea>
   <p class="b_text text3 mt_sm">UP 主 mid（每行一个数字）</p>
   <textarea class="vui_input text1 mt_sm" data-bila="block-mids" rows="3" placeholder="每行一个 mid"></textarea>
   <div class="flex_start mt_sm">
@@ -1091,6 +1116,8 @@ ${sidebarHtml}
           fakeVersion: sec.querySelector('[data-bila="fakever"]').value.trim(),
           cdnHost: sec.querySelector('[data-bila="cdn-host"]').value.trim(),
           blockKeywords: sec.querySelector('[data-bila="block-keywords"]').value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s),
+          blockUpNames: sec.querySelector('[data-bila="block-upnames"]').value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s),
+          blockReasons: sec.querySelector('[data-bila="block-reasons"]').value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s),
           blockMids: sec.querySelector('[data-bila="block-mids"]').value.split(/\r?\n/).map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isInteger(n) && n > 0),
           hideSidebarKeys: [...sec.querySelectorAll("[data-bila-side]")].filter((el) => el.checked).map((el) => el.getAttribute("data-bila-side")),
           minDuration: Math.max(0, parseInt(sec.querySelector('[data-bila="min-duration"]').value, 10) || 0),
@@ -1135,6 +1162,8 @@ ${sidebarHtml}
         if (el) el.checked = cfg[t.key] !== false;
       }
       sec.querySelector('[data-bila="block-keywords"]').value = (cfg.blockKeywords || []).join("\n");
+      sec.querySelector('[data-bila="block-upnames"]').value = (cfg.blockUpNames || []).join("\n");
+      sec.querySelector('[data-bila="block-reasons"]').value = (cfg.blockReasons || []).join("\n");
       sec.querySelector('[data-bila="block-mids"]').value = (cfg.blockMids || []).join("\n");
       sec.querySelectorAll("[data-bila-side]").forEach((el) => {
         el.checked = (cfg.hideSidebarKeys || []).indexOf(el.getAttribute("data-bila-side")) !== -1;

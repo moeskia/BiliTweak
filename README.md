@@ -74,7 +74,8 @@
   "fakeVersion": "",            // 非空时伪装版本号
   "cdnHost": "",                // 在线视频 CDN 主机，留空使用默认线路
   "systemFont": null,           // 选中的 sysfont_* 字体对象
-  "filterFeedAds": true,        // 接口层剔除广告条目
+  "filterFeedAds": true,        // 接口层剔除推荐流硬广 / 运营位
+  "filterPromotedVideos": true, // 推荐流隐藏带稿件的商业推广视频
   "hidePageAds": true,          // CSS 隐藏页面广告位
   "hideGameEntry": true,        // 移除侧栏「游戏」，头像上移
   "hideLivePgcCards": false,    // 推荐流过滤直播/番剧/课程卡片
@@ -85,6 +86,8 @@
   "blockTelemetry": false,      // 拦截 fetch/XHR/sendBeacon 埋点
   "stealthLive": false,         // 隐身进入直播间，弹幕以游客身份连接
   "blockKeywords": [],          // 标题关键字，"/re/flags" 形式为正则；≤500 条，每条 ≤100 字符
+  "blockUpNames": [],           // UP 主名匹配规则，格式同 blockKeywords
+  "blockReasons": [],           // 推荐理由匹配规则，格式同 blockKeywords
   "blockMids": [],              // UP 主 mid（正整数），≤2000 个
   "hideSidebarKeys": [],        // 隐藏侧栏单项，可选：selected/dynamic/mine/upload/message/theme
   "minDuration": 0,             // 推荐流最短时长（秒）
@@ -129,7 +132,7 @@
 - **字体枚举**：优先用 PowerShell 的 `System.Drawing.Text.InstalledFontCollection` 枚举字体族，失败才回退注册表。注册表值名含 `Arial Bold` 这类样式变体，不能直接作为 `font-family` 使用。
 - **设置导航高亮**：「增强设置」不在 Vue 的 catalog 列表中，因此按滚动位置自行判断当前区块，并通过 `nav.settings_catalog.bila-ours-active` 抑制原生高亮。
 - **asar 重建**：重算 offset（4 字节对齐），保留 `unpacked` / `executable` 标记，丢弃 `integrity`（该客户端版本未启用完整性校验）。
-- **广告判定只看字段**（`goto`、`card_goto`、`card_type`、`is_ad`、`business_info`、`business_mark`），不按标题判定，以免误伤正常视频。
+- **广告判定只看字段**（`goto`、`card_goto`、`card_type`、`is_ad`、`business_info`、`business_mark`），不按标题判定，以免误伤正常视频；其中带 `business_info.archive.aid` 的广告项属于商业推广视频，由 `filterPromotedVideos` 独立控制，其他广告仍由 `filterFeedAds` 控制。
 - **已知无害日志**：`addScriptToEvaluateOnNewDocument failed: target closed`，来自一闪而过的 splash 窗口。
 
 ## 扩展方法

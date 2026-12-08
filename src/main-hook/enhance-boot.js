@@ -11,8 +11,8 @@
  *   3. honour settings stored in %LOCALAPPDATA%\BiliEnhance\settings.json:
  *        - disableUpdate: block update IPC and electron-updater calls
  *        - fakeVersion:   spoof app/version + app/getAppInfo.version
- *        - filterFeedAds/hidePageAds/hideGameEntry: per-feature ad/UI toggles
- *        - blockKeywords/blockMids/minDuration/minViews/maxAgeDays: feed content blocking rules
+ *        - filterFeedAds/filterPromotedVideos/hidePageAds/hideGameEntry: per-feature ad/UI toggles
+ *        - blockKeywords/blockUpNames/blockReasons/blockMids/minDuration/minViews/maxAgeDays: feed content blocking rules
  *        - customCss: user-supplied CSS injected into every page
  *        - safeModeOnce:  skip all hooks for the next single launch
  *      The renderer reads/writes that object through store/getData /
@@ -63,6 +63,7 @@
     cdnHost: "",
     systemFont: null,
     filterFeedAds: true,
+    filterPromotedVideos: true,
     hidePageAds: true,
     hideGameEntry: true,
     hideLivePgcCards: false,
@@ -73,6 +74,8 @@
     blockTelemetry: false,
     stealthLive: false,
     blockKeywords: [],
+    blockUpNames: [],
+    blockReasons: [],
     blockMids: [],
     hideSidebarKeys: [],
     minDuration: 0,
@@ -117,6 +120,7 @@
     if (typeof raw.cdnHost === "string") cfg.cdnHost = normalizeCdnHost(raw.cdnHost);
     if (raw.systemFont && typeof raw.systemFont === "object") cfg.systemFont = raw.systemFont;
     if (typeof raw.filterFeedAds === "boolean") cfg.filterFeedAds = raw.filterFeedAds;
+    if (typeof raw.filterPromotedVideos === "boolean") cfg.filterPromotedVideos = raw.filterPromotedVideos;
     if (typeof raw.hidePageAds === "boolean") cfg.hidePageAds = raw.hidePageAds;
     if (typeof raw.hideGameEntry === "boolean") cfg.hideGameEntry = raw.hideGameEntry;
     if (typeof raw.hideLivePgcCards === "boolean") cfg.hideLivePgcCards = raw.hideLivePgcCards;
@@ -127,6 +131,8 @@
     if (typeof raw.blockTelemetry === "boolean") cfg.blockTelemetry = raw.blockTelemetry;
     if (typeof raw.stealthLive === "boolean") cfg.stealthLive = raw.stealthLive;
     if (Array.isArray(raw.blockKeywords)) cfg.blockKeywords = normalizeKeywords(raw.blockKeywords);
+    if (Array.isArray(raw.blockUpNames)) cfg.blockUpNames = normalizeKeywords(raw.blockUpNames);
+    if (Array.isArray(raw.blockReasons)) cfg.blockReasons = normalizeKeywords(raw.blockReasons);
     if (Array.isArray(raw.blockMids)) cfg.blockMids = normalizeMids(raw.blockMids);
     if (Array.isArray(raw.hideSidebarKeys)) cfg.hideSidebarKeys = normalizeSidebarKeys(raw.hideSidebarKeys);
     if (Number.isInteger(raw.minDuration) && raw.minDuration >= 0) cfg.minDuration = raw.minDuration;
@@ -168,6 +174,7 @@
       fakeVersion: cfg.fakeVersion || "",
       cdnHost: cfg.cdnHost || "",
       filterFeedAds: !!cfg.filterFeedAds,
+      filterPromotedVideos: !!cfg.filterPromotedVideos,
       hidePageAds: !!cfg.hidePageAds,
       hideGameEntry: !!cfg.hideGameEntry,
       hideLivePgcCards: !!cfg.hideLivePgcCards,
@@ -178,6 +185,8 @@
       blockTelemetry: !!cfg.blockTelemetry,
       stealthLive: !!cfg.stealthLive,
       blockKeywords: cfg.blockKeywords.slice(),
+      blockUpNames: cfg.blockUpNames.slice(),
+      blockReasons: cfg.blockReasons.slice(),
       blockMids: cfg.blockMids.slice(),
       hideSidebarKeys: cfg.hideSidebarKeys.slice(),
       minDuration: cfg.minDuration,
@@ -402,6 +411,7 @@
     if (typeof v.fakeVersion === "string") cfg.fakeVersion = v.fakeVersion.trim();
     if (typeof v.cdnHost === "string") cfg.cdnHost = normalizeCdnHost(v.cdnHost);
     if (typeof v.filterFeedAds === "boolean") cfg.filterFeedAds = v.filterFeedAds;
+    if (typeof v.filterPromotedVideos === "boolean") cfg.filterPromotedVideos = v.filterPromotedVideos;
     if (typeof v.hidePageAds === "boolean") cfg.hidePageAds = v.hidePageAds;
     if (typeof v.hideGameEntry === "boolean") cfg.hideGameEntry = v.hideGameEntry;
     if (typeof v.hideLivePgcCards === "boolean") cfg.hideLivePgcCards = v.hideLivePgcCards;
@@ -412,6 +422,8 @@
     if (typeof v.blockTelemetry === "boolean") cfg.blockTelemetry = v.blockTelemetry;
     if (typeof v.stealthLive === "boolean") cfg.stealthLive = v.stealthLive;
     if (Array.isArray(v.blockKeywords)) cfg.blockKeywords = normalizeKeywords(v.blockKeywords);
+    if (Array.isArray(v.blockUpNames)) cfg.blockUpNames = normalizeKeywords(v.blockUpNames);
+    if (Array.isArray(v.blockReasons)) cfg.blockReasons = normalizeKeywords(v.blockReasons);
     if (Array.isArray(v.blockMids)) cfg.blockMids = normalizeMids(v.blockMids);
     if (Array.isArray(v.hideSidebarKeys)) cfg.hideSidebarKeys = normalizeSidebarKeys(v.hideSidebarKeys);
     if (typeof v.minDuration === "number" && Number.isFinite(v.minDuration)) {
@@ -432,6 +444,7 @@
       "fakeVersion=" + (cfg.fakeVersion || ""),
       "cdnHost=" + (cfg.cdnHost || ""),
       "filterFeedAds=" + !!cfg.filterFeedAds,
+      "filterPromotedVideos=" + !!cfg.filterPromotedVideos,
       "hidePageAds=" + !!cfg.hidePageAds,
       "hideGameEntry=" + !!cfg.hideGameEntry,
       "livePgc=" + !!cfg.hideLivePgcCards,
@@ -442,6 +455,8 @@
       "telemetry=" + !!cfg.blockTelemetry,
       "stealthLive=" + !!cfg.stealthLive,
       "keywords=" + cfg.blockKeywords.length,
+      "upNames=" + cfg.blockUpNames.length,
+      "reasons=" + cfg.blockReasons.length,
       "mids=" + cfg.blockMids.length,
       "sidebar=" + cfg.hideSidebarKeys.join(","),
       "minDuration=" + cfg.minDuration,
