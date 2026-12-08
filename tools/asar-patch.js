@@ -8,8 +8,8 @@
  *
  * The rebuilt archive keeps every original entry byte-identical except:
  *   /main/index.js        -> prepends: require("./enhance-boot.js");
- *   /main/enhance-boot.js -> new: main-process hook
- *   /main/enhance-inject.js -> new: page payload evaluated at document start
+ *   /main/enhance-boot.js -> new: main-process hook, built by tools/build-hooks.js
+ *   /main/enhance-inject.js -> new: page payload evaluated at document start, built by tools/build-hooks.js
  */
 "use strict";
 
@@ -44,7 +44,6 @@ function main() {
   };
   const src = get("--src");
   const out = get("--out");
-  const hookDir = path.resolve(__dirname, "..", "src", "main-hook");
   if (!src || !out) {
     console.error("usage: node tools/asar-patch.js --src <app.asar> --out <app.patch.asar>");
     process.exit(2);
@@ -58,8 +57,7 @@ function main() {
     throw new Error("unexpected asar layout: /main/index.js missing");
   }
 
-  const boot = fs.readFileSync(path.join(hookDir, "enhance-boot.js"));
-  const inject = fs.readFileSync(path.join(hookDir, "enhance-inject.js"));
+  const { boot, inject } = require("./build-hooks").buildHooks();
 
   // Build a fresh tree: {files:{name: node}}, node = {files} or {size,offset|unpacked,executable}
   const dst = { files: {} };
