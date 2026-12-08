@@ -1,3 +1,14 @@
+"use strict";
+
+// ---------------------------------------------------------------- request hooks
+
+const { cfg, state, readCfg } = require("./config");
+const { hasBlockRules, scrubFeed } = require("./feed");
+const { scrubComments } = require("./comments");
+const { isFeedUrl, isReplyUrl, scrubPlayurl, isPlayurlUrl, isApiUrl, rewrite, isTelemetryUrl } = require("./api");
+const { LIVE_FAKE, isLiveFakeUrl, isDanmuInfoUrl, anonymousDanmu } = require("./live");
+
+function install() {
   const origFetch = window.fetch;
   if (typeof origFetch === "function") {
     window.fetch = function (input, init) {
@@ -12,7 +23,7 @@
         return Promise.resolve(new Response(null, { status: 204 }));
       }
       if (cfg.stealthLive && isDanmuInfoUrl(url)) {
-        liveAnonymous = false;
+        state.liveAnonymous = false;
         return anonymousDanmu(url).then((res) => res || origFetch.apply(window, arguments));
       }
       const p = origFetch.apply(this, arguments);
@@ -68,7 +79,7 @@
               const u = self.__bili_url || self.responseURL;
               if (typeof r === "string") return self.__bili_filter(r);
               if (r && typeof r === "object" && isApiUrl(u)) {
-                if (!cfgLoaded) readCfg();
+                if (!state.cfgLoaded) readCfg();
                 if (cfg.filterFeedAds || cfg.filterPromotedVideos || (isFeedUrl(u) && (hasBlockRules() || cfg.hideLivePgcCards))) {
                   scrubFeed(r, isFeedUrl(u));
                 }
@@ -100,18 +111,6 @@
     return xo.apply(this, arguments);
   };
 
-  const ws = WebSocket.prototype.send;
-  WebSocket.prototype.send = function (data) {
-    try {
-      if (!STEALTH_LIVE || !cfg.stealthLive || !liveAnonymous || this.url.indexOf(".chat.bilibili.com") === -1 ||
-          this.url.indexOf("/sub") === -1 || !(data instanceof ArrayBuffer || ArrayBuffer.isView(data))) {
-        return ws.apply(this, arguments);
-      }
-      return sendLiveAuth(this, data);
-    } catch (e) {}
-    return ws.apply(this, arguments);
-  };
-
   // sendBeacon wrapper for telemetry
   try {
     const origBeacon = navigator.sendBeacon;
@@ -122,4 +121,6 @@
       };
     }
   } catch (e) {}
+}
 
+module.exports = { install };

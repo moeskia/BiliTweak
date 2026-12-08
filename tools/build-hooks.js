@@ -1,6 +1,6 @@
 "use strict";
 
-// boot is bundled as CommonJS modules; inject is still ordered shared-scope fragments.
+// Both hooks are bundled CommonJS modules.
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -47,10 +47,7 @@ function bundle(dir, fallback) {
 function buildHooks() {
   const dir = path.join(__dirname, "..", "src", "main-hook");
   const boot = bundle(path.join(dir, "boot"), "require");
-  // Next task: replace the following concat with bundle(injectDir).
-  const injectDir = path.join(dir, "inject");
-  const files = fs.readdirSync(injectDir).filter((file) => file.endsWith(".js")).sort();
-  const inject = Buffer.concat(files.map((file) => fs.readFileSync(path.join(injectDir, file))));
+  const inject = bundle(path.join(dir, "inject"));
   new vm.Script(require("module").wrap(boot.toString("utf8")), { filename: "enhance-boot.js" });
   new vm.Script(inject.toString("utf8"), { filename: "enhance-inject.js" });
   return { boot, inject };
