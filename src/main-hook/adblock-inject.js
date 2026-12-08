@@ -3,11 +3,80 @@
   if (window.__BILI_ADBLOCK_V2__) return;
   Object.defineProperty(window, "__BILI_ADBLOCK_V2__", { value: 1, enumerable: false });
 
+  /* ------------------------------------------------------------------ config (read at call time) */
+
+  let cfg = {
+    disableUpdate: false,
+    fakeVersion: "",
+    filterFeedAds: true,
+    hidePageAds: true,
+    hideGameEntry: true,
+    hideLivePgcCards: false,
+    hidePlayerOverlays: true,
+    hideCommentAds: true,
+    blockTelemetry: false,
+    blockKeywords: [],
+    blockMids: [],
+    minDuration: 0,
+    customCss: "",
+    safeModeOnce: false,
+    compat: null,
+  };
+  let cfgLoaded = false;
+  let compiledMatchers = [];
+
+  function bridge() {
+    return window.biliBridgePc || null;
+  }
+
+  function compileMatchers(keywords) {
+    const out = [];
+    for (const raw of keywords) {
+      if (!raw) continue;
+      const m = raw.match(/^\/(.*)\/([a-z]*)$/);
+      if (m) {
+        try { out.push(new RegExp(m[1], m[2])); } catch (e) {}
+      } else {
+        out.push(raw.toLowerCase());
+      }
+    }
+    return out;
+  }
+
+  function readCfg() {
+    try {
+      const b = bridge();
+      if (!b) return cfg;
+      const v = b.callNativeSync("store/getData", "biliadblock.settings");
+      if (v && typeof v === "object") {
+        cfg.disableUpdate = !!v.disableUpdate;
+        cfg.fakeVersion = typeof v.fakeVersion === "string" ? v.fakeVersion : "";
+        cfg.filterFeedAds = typeof v.filterFeedAds === "boolean" ? v.filterFeedAds : true;
+        cfg.hidePageAds = typeof v.hidePageAds === "boolean" ? v.hidePageAds : true;
+        cfg.hideGameEntry = typeof v.hideGameEntry === "boolean" ? v.hideGameEntry : true;
+        cfg.hideLivePgcCards = typeof v.hideLivePgcCards === "boolean" ? v.hideLivePgcCards : false;
+        cfg.hidePlayerOverlays = typeof v.hidePlayerOverlays === "boolean" ? v.hidePlayerOverlays : true;
+        cfg.hideCommentAds = typeof v.hideCommentAds === "boolean" ? v.hideCommentAds : true;
+        cfg.blockTelemetry = typeof v.blockTelemetry === "boolean" ? v.blockTelemetry : false;
+        cfg.blockKeywords = Array.isArray(v.blockKeywords) ? v.blockKeywords : [];
+        cfg.blockMids = Array.isArray(v.blockMids) ? v.blockMids : [];
+        cfg.minDuration = typeof v.minDuration === "number" ? v.minDuration : 0;
+        cfg.customCss = typeof v.customCss === "string" ? v.customCss : "";
+        cfg.safeModeOnce = !!v.safeModeOnce;
+        cfg.compat = v.compat || null;
+        compiledMatchers = compileMatchers(cfg.blockKeywords);
+        cfgLoaded = true;
+      }
+    } catch (e) {}
+    return cfg;
+  }
+
   /* ------------------------------------------------------------------ feed filtering */
 
   const AD_GOTO = /^(ad|ad_|ad-|banner|banner_)/i;
   const AD_TYPE = /^(ad|banner)(_|$)|_(ad|banner)(_|$)/i;
   const HIT_HINT = /"business_info"|"business_card"|"is_ad"\s*:\s*true|"goto"\s*:\s*"ad/;
+  const REPLY_HIT = /"cm_info"|"cm"\s*:|mall\.bilibili|gaoneng|goods_item_id/;
 
   function isAdItem(x) {
     if (!x || typeof x !== "object") return false;
@@ -23,16 +92,93 @@
     return false;
   }
 
-  function scrub(j) {
+  // Second pass: add extra JSON/CSS rule groups keyed by future toggle names.
+  const EXTRA_RULES = {};
+
+  function hasBlockRules() {
+    return (cfg.blockKeywords.length > 0) || (cfg.blockMids.length > 0) || (cfg.minDuration > 0);
+  }
+
+  function itemTitle(x) {
+    return x && typeof x.title === "string" ? x.title : "";
+  }
+  function itemMid(x) {
+    if (!x) return 0;
+    if (x.owner && typeof x.owner.mid === "number") return x.owner.mid;
+    if (x.args && typeof x.args.up_id === "number") return x.args.up_id;
+    if (typeof x.mid === "number") return x.mid;
+    return 0;
+  }
+  function itemDuration(x) {
+    if (!x) return 0;
+    if (typeof x.duration === "number") return x.duration;
+    if (x.player_args && typeof x.player_args.duration === "number") return x.player_args.duration;
+    return 0;
+  }
+
+  function matchKeyword(title) {
+    const lower = title.toLowerCase();
+    for (const m of compiledMatchers) {
+      if (typeof m === "string") {
+        if (lower.indexOf(m) !== -1) return true;
+      } else if (m && typeof m.test === "function") {
+        try { if (m.test(title)) return true; } catch (e) {}
+      }
+    }
+    return false;
+  }
+
+  function isBlocked(x) {
+    if (!hasBlockRules()) return false;
+    const title = itemTitle(x);
+    if (!title) return false;
+    if (cfg.blockMids.length > 0) {
+      const mid = itemMid(x);
+      if (mid > 0 && cfg.blockMids.indexOf(mid) !== -1) return true;
+    }
+    if (cfg.minDuration > 0) {
+      const dur = itemDuration(x);
+      if (dur > 0 && dur < cfg.minDuration) return true;
+    }
+    if (compiledMatchers.length > 0 && matchKeyword(title)) return true;
+    return false;
+  }
+
+  // Feature 1: hideLivePgcCards — drop live/pgc/bangumi/cheese/ogv items from feed
+  const LIVE_PGC_GOTO = new Set(["live", "pgc", "bangumi", "cheese", "ogv"]);
+  function isLivePgcItem(x) {
+    if (!x || typeof x !== "object") return false;
+    if (LIVE_PGC_GOTO.has(String(x.goto || "")) || LIVE_PGC_GOTO.has(String(x.card_goto || ""))) return true;
+    if (x.room_info && typeof x.room_info === "object") return true;
+    return false;
+  }
+
+  function scrubFeed(j, blockOk) {
     if (!j || typeof j !== "object") return false;
     let changed = false;
+    // data may be a direct array (e.g. archive/related) or an object with item/items/list
+    if (Array.isArray(j.data)) {
+      const before = j.data.length;
+      const kept = j.data.filter((x) => {
+        if (cfg.filterFeedAds && isAdItem(x)) return false;
+        if (blockOk && cfg.hideLivePgcCards && isLivePgcItem(x)) return false;
+        if (blockOk && isBlocked(x)) return false;
+        return true;
+      });
+      if (kept.length !== before) { j.data = kept; changed = true; }
+    }
     for (const d of [j.data, j]) {
       if (!d || typeof d !== "object") continue;
-      if (d.business_card) { d.business_card = null; changed = true; }
+      if (cfg.filterFeedAds && d.business_card) { d.business_card = null; changed = true; }
       for (const k of ["item", "items", "list"]) {
         if (Array.isArray(d[k])) {
           const before = d[k].length;
-          const kept = d[k].filter((x) => !isAdItem(x));
+          const kept = d[k].filter((x) => {
+            if (cfg.filterFeedAds && isAdItem(x)) return false;
+            if (blockOk && cfg.hideLivePgcCards && isLivePgcItem(x)) return false;
+            if (blockOk && isBlocked(x)) return false;
+            return true;
+          });
           if (kept.length !== before) { d[k] = kept; changed = true; }
         }
       }
@@ -40,13 +186,81 @@
     return changed;
   }
 
-  function rewrite(text) {
-    if (typeof text !== "string" || !HIT_HINT.test(text)) return text;
-    try {
-      const j = JSON.parse(text);
-      if (scrub(j)) return JSON.stringify(j);
-    } catch (e) {}
-    return text;
+  // Feature 3: hideCommentAds — strip goods/commercial jump_url entries from reply JSON
+  const GOODS_RE = /mall\.bilibili\.com|gaoneng|cm\.bilibili\.com|taobao\.com|tb\.cn|jd\.com|pinduoduo/i;
+
+  function isGoodsJumpUrl(v) {
+    if (!v || typeof v !== "object") return false;
+    if (v.extra && typeof v.extra === "object") {
+      if (v.extra.goods_item_id || v.extra.goods_show_type) return true;
+      // Keep word-search links (blue search-keyword on normal comments)
+      if (v.extra.is_word_search) return false;
+    }
+    if (v.pc_url && GOODS_RE.test(v.pc_url)) return true;
+    if (v.app_url_schema && GOODS_RE.test(v.app_url_schema)) return true;
+    if (v.click_report && GOODS_RE.test(v.click_report)) return true;
+    return false;
+  }
+
+  function scrubJumpUrls(reply) {
+    if (!reply || typeof reply !== "object") return false;
+    const c = reply.content;
+    if (!c || typeof c !== "object" || !c.jump_url || typeof c.jump_url !== "object") return false;
+    let changed = false;
+    for (const key of Object.keys(c.jump_url)) {
+      if (isGoodsJumpUrl(c.jump_url[key])) {
+        delete c.jump_url[key];
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function scrubComments(j) {
+    if (!j || typeof j !== "object") return false;
+    const d = j.data;
+    if (!d || typeof d !== "object") return false;
+    let changed = false;
+    if (d.cm) { d.cm = null; changed = true; }
+    if (d.cm_info) { d.cm_info = null; changed = true; }
+    // UP主推荐商品 pinned card
+    if (d.top && d.top.upper) {
+      if (scrubJumpUrls(d.top.upper)) {
+        d.top.upper = null;
+        changed = true;
+      }
+    }
+    // UP置顶回复
+    if (d.upper && d.upper.top) {
+      if (scrubJumpUrls(d.upper.top)) changed = true;
+    }
+    // Regular replies + sub-replies
+    if (Array.isArray(d.replies)) {
+      for (const r of d.replies) {
+        if (scrubJumpUrls(r)) changed = true;
+        if (r && Array.isArray(r.replies)) {
+          for (const sub of r.replies) {
+            if (scrubJumpUrls(sub)) changed = true;
+          }
+        }
+      }
+    }
+    return changed;
+  }
+
+  function isFeedUrl(u) {
+    if (typeof u !== "string") return false;
+    return (
+      u.indexOf("/top/feed") !== -1 ||
+      u.indexOf("/x/v2/feed") !== -1 ||
+      u.indexOf("/index/top") !== -1 ||
+      u.indexOf("/web-interface/popular") !== -1 ||
+      u.indexOf("/web-interface/ranking") !== -1
+    );
+  }
+
+  function isReplyUrl(u) {
+    return typeof u === "string" && u.indexOf("/x/v2/reply") !== -1;
   }
 
   function isApiUrl(u) {
@@ -57,7 +271,36 @@
       u.indexOf("/index/top") !== -1 ||
       u.indexOf("/x/v2/feed") !== -1 ||
       u.indexOf("/pgc/page/index") !== -1 ||
-      u.indexOf("business_card") !== -1
+      u.indexOf("business_card") !== -1 ||
+      isReplyUrl(u)
+    );
+  }
+
+  function rewrite(text, url) {
+    if (typeof text !== "string") return text;
+    if (!cfgLoaded) readCfg();
+    const feed = isFeedUrl(url), reply = isReplyUrl(url);
+    const needAd = cfg.filterFeedAds && HIT_HINT.test(text);
+    const needFeedRules = feed && (hasBlockRules() || cfg.hideLivePgcCards);
+    const needReply = reply && cfg.hideCommentAds && REPLY_HIT.test(text);
+    if (!needAd && !needFeedRules && !needReply) return text;
+    try {
+      const j = JSON.parse(text);
+      let changed = false;
+      if ((needAd || needFeedRules) && scrubFeed(j, feed)) changed = true;
+      if (needReply && scrubComments(j)) changed = true;
+      if (changed) return JSON.stringify(j);
+    } catch (e) {}
+    return text;
+  }
+
+  // Feature 4: blockTelemetry — suppress data.bilibili.com logging endpoints
+  function isTelemetryUrl(u) {
+    if (typeof u !== "string") return false;
+    if (u.indexOf("/x/click-interface/web/heartbeat") !== -1) return false;
+    return (
+      (u.indexOf("//data.bilibili.com/v2/log/") !== -1) ||
+      (u.indexOf("/polaris_web_conf/") !== -1 && u.indexOf("event.cnf") !== -1)
     );
   }
 
@@ -65,12 +308,18 @@
   if (typeof origFetch === "function") {
     window.fetch = function (input, init) {
       const url = typeof input === "string" ? input : (input && input.url) || "";
+      if (cfg.blockTelemetry && isTelemetryUrl(url)) {
+        if (url.indexOf("event.cnf") !== -1) {
+          return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
+        }
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
       const p = origFetch.apply(this, arguments);
       if (!isApiUrl(url)) return p;
       return p.then((res) => {
         try {
           return res.clone().text().then((t) => {
-            const nt = rewrite(t);
+            const nt = rewrite(t, url);
             if (nt === t) return res;
             const h = new Headers(res.headers);
             h.delete("content-length");
@@ -90,7 +339,11 @@
   const xo = XP.open;
   XP.open = function (method, url) {
     try {
-      this.__bili_url = String(url);
+      let u = String(url);
+      if (cfg.blockTelemetry && isTelemetryUrl(u)) {
+        u = "data:application/json,{}";
+      }
+      this.__bili_url = u;
       const self = this;
       if (descText && typeof descText.get === "function") {
         Object.defineProperty(self, "responseText", {
@@ -109,8 +362,17 @@
           get() {
             const r = descResp.get.call(self);
             try {
+              const u = self.__bili_url || self.responseURL;
               if (typeof r === "string") return self.__bili_filter(r);
-              if (r && typeof r === "object") scrub(r);
+              if (r && typeof r === "object" && isApiUrl(u)) {
+                if (!cfgLoaded) readCfg();
+                if (cfg.filterFeedAds || (isFeedUrl(u) && (hasBlockRules() || cfg.hideLivePgcCards))) {
+                  scrubFeed(r, isFeedUrl(u));
+                }
+                if (isReplyUrl(u) && cfg.hideCommentAds) {
+                  scrubComments(r);
+                }
+              }
             } catch (e) {}
             return r;
           },
@@ -123,21 +385,31 @@
           try {
             const u = self.__bili_url || self.responseURL;
             if (!isApiUrl(u)) return t;
-            return rewrite(t);
+            return rewrite(t, u);
           } catch (e) {
             return t;
           }
         },
       });
+      arguments[1] = u;
     } catch (e) {}
     return xo.apply(this, arguments);
   };
 
+  // sendBeacon wrapper for telemetry
+  try {
+    const origBeacon = navigator.sendBeacon;
+    if (typeof origBeacon === "function") {
+      navigator.sendBeacon = function (url, data) {
+        if (cfg.blockTelemetry && isTelemetryUrl(url)) return true;
+        return origBeacon.call(navigator, url, data);
+      };
+    }
+  } catch (e) {}
+
   /* ------------------------------------------------------------------ styles */
 
-  const CSS = `
-.ad-area,.picture-ad-card,.ad-floor,.bili-ad,.popup-ad{display:none!important}
-li.sidebar-game,li[data-fold-key="game"]{display:none!important}
+  const CSS_BASE = `
 html[data-font^="sysfont_"] body,
 html[data-font^="sysfont_"] .font_regular,
 html[data-font^="sysfont_"] .font_medium,
@@ -154,18 +426,55 @@ html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
 .bila-enhance .bila-dropdown-pop .dropdown_select--option.is-active .dropdown_select--option-title{color:var(--brand_pink,#fb7299)}
 nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-enhance-nav){color:var(--text2,#61666d)!important;font-weight:400!important}
 nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-enhance-nav)::before{display:none!important}
+.bila-enhance textarea.vui_input{font-family:Consolas,monospace;font-size:12px;width:100%;box-sizing:border-box;resize:vertical;height:auto!important;min-height:72px;padding:8px 12px;line-height:18px}
+.bila-enhance textarea[data-bila="custom-css"]{min-height:160px}
 `;
 
-  function injectStyle() {
+  const CSS_ADS = `
+.ad-area,.picture-ad-card,.ad-floor,.bili-ad,.popup-ad{display:none!important}
+`;
+
+  const CSS_GAME = `
+li.sidebar-game,li[data-fold-key="game"]{display:none!important}
+`;
+
+  // Feature 2: hidePlayerOverlays — end-screen recommendation wall, charge, follow overlays
+  const CSS_PLAYER = `
+.bpx-player-ending-related,.bpx-player-ending-functions-electric,.bpx-player-ending-functions-upinfo{display:none!important}
+`;
+
+  function ensureStyle(id, css) {
     try {
-      if (document.getElementById("bila-adblock-style")) return;
-      const style = document.createElement("style");
-      style.id = "bila-adblock-style";
-      style.textContent = CSS;
-      (document.head || document.documentElement).appendChild(style);
+      let el = document.getElementById(id);
+      if (!el) {
+        el = document.createElement("style");
+        el.id = id;
+        (document.head || document.documentElement).appendChild(el);
+      }
+      if (el.textContent !== css) el.textContent = css;
+      return el;
+    } catch (e) { return null; }
+  }
+
+  function removeStyle(id) {
+    try {
+      const el = document.getElementById(id);
+      if (el) el.remove();
     } catch (e) {}
   }
-  injectStyle();
+
+  function applyStyles() {
+    ensureStyle("bila-adblock-style", CSS_BASE);
+    if (cfg.hidePageAds) ensureStyle("bila-ad-style", CSS_ADS);
+    else removeStyle("bila-ad-style");
+    if (cfg.hideGameEntry) ensureStyle("bila-game-style", CSS_GAME);
+    else removeStyle("bila-game-style");
+    if (cfg.hidePlayerOverlays) ensureStyle("bila-player-style", CSS_PLAYER);
+    else removeStyle("bila-player-style");
+    if (cfg.customCss) ensureStyle("bila-user-css", cfg.customCss);
+    else removeStyle("bila-user-css");
+  }
+  applyStyles();
 
   const AD_SELECTOR = [
     ".bili-video-card__info--ad",
@@ -178,6 +487,7 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
   ].join(",");
 
   function sweepAds() {
+    if (!cfg.hidePageAds) return;
     try {
       document.querySelectorAll(AD_SELECTOR).forEach((n) => {
         const host = n.closest(".bili-video-card") || n.closest(".app_home--video-item") || n;
@@ -186,26 +496,7 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
     } catch (e) {}
   }
 
-  /* ------------------------------------------------------------------ bridge + config */
-
-  let cfg = { disableUpdate: false, fakeVersion: "" };
-
-  function bridge() {
-    return window.biliBridgePc || null;
-  }
-
-  function readCfg() {
-    try {
-      const b = bridge();
-      if (!b) return cfg;
-      const v = b.callNativeSync("store/getData", "biliadblock.settings");
-      if (v && typeof v === "object") {
-        cfg.disableUpdate = !!v.disableUpdate;
-        cfg.fakeVersion = typeof v.fakeVersion === "string" ? v.fakeVersion : "";
-      }
-    } catch (e) {}
-    return cfg;
-  }
+  /* ------------------------------------------------------------------ version display */
 
   function applyVersion() {
     try {
@@ -222,6 +513,7 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
   /* ------------------------------------------------------------------ sidebar */
 
   function fixSidebar() {
+    if (!cfg.hideGameEntry) return;
     try {
       const game = document.querySelector('li[data-fold-key="game"], li.sidebar-game');
       if (!game) return;
@@ -284,6 +576,16 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
   }
 
   /* ------------------------------------------------------------------ settings panel */
+
+  const FEATURE_TOGGLES = [
+    { key: "filterFeedAds", label: "接口层广告过滤（推荐流 / 运营位）" },
+    { key: "hidePageAds", label: "页面广告元素隐藏（CSS + 清扫）" },
+    { key: "hideGameEntry", label: "隐藏侧栏「游戏」入口" },
+    { key: "hideLivePgcCards", label: "推荐流隐藏直播 / 番剧 / 课程卡片" },
+    { key: "hidePlayerOverlays", label: "播放器隐藏片尾推荐 / 充电 / 关注浮层" },
+    { key: "hideCommentAds", label: "评论区去除商品推广" },
+    { key: "blockTelemetry", label: "拦截埋点上报（data.bilibili.com 日志）" },
+  ];
 
   function status(sec, key, text) {
     try {
@@ -368,8 +670,22 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
   function buildEnhanceSection() {
     const sec = document.createElement("div");
     sec.className = "settings_content--item bila-enhance";
+
+    let toggleHtml = "";
+    for (const t of FEATURE_TOGGLES) {
+      toggleHtml += `
+  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm" style="display:flex">
+    <span class="vui_checkbox--input">
+      <input type="checkbox" class="vui_checkbox--input-original" data-bila-toggle="${t.key}">
+      <span class="vui_checkbox--input-box"></span>
+    </span>
+    <span class="vui_checkbox--label">${t.label}</span>
+  </label>`;
+    }
+
     sec.innerHTML = `
 <h4 class="b_text mt_0">增强设置</h4>
+<p class="b_text text3 mt_sm" data-bila="compat-warn" style="display:none;color:var(--brand_pink,#fb7299)"></p>
 <div class="mt_md">
   <p class="b_text text2">字体选择：（支持系统任意字体）</p>
   <div class="bila-dropdown">
@@ -395,26 +711,71 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
   <p class="b_text text2">伪装版本号（留空使用真实版本）：</p>
   <div class="flex_start mt_sm">
     <input type="text" class="vui_input text1" data-bila="fakever" placeholder="例如 1.21.0" style="width:240px;max-width:100%">
-    <button type="button" class="vui_button" data-bila="save" style="margin-left:8px">保存</button>
-    <span class="b_text text3" data-bila="save-status" style="margin-left:8px"></span>
   </div>
+</div>
+<div class="mt_md">
+  <p class="b_text text2">过滤与界面<span class="b_text text3" style="margin-left:8px">部分选项重启后生效</span></p>
+${toggleHtml}
+</div>
+<div class="mt_md">
+  <p class="b_text text2">推荐屏蔽：</p>
+  <p class="b_text text3 mt_sm">标题关键字（每行一个；/正则/flags 形式按正则匹配）</p>
+  <textarea class="vui_input text1 mt_sm" data-bila="block-keywords" rows="4" placeholder="每行一个关键字或 /pattern/flags"></textarea>
+  <p class="b_text text3 mt_sm">UP 主 mid（每行一个数字）</p>
+  <textarea class="vui_input text1 mt_sm" data-bila="block-mids" rows="3" placeholder="每行一个 mid"></textarea>
+  <div class="flex_start mt_sm">
+    <span class="b_text text3">最短时长（秒，0 关闭）：</span>
+    <input type="text" class="vui_input text1" data-bila="min-duration" style="width:100px;margin-left:8px" placeholder="0">
+  </div>
+</div>
+<div class="mt_md">
+  <p class="b_text text2">自定义 CSS：</p>
+  <textarea class="vui_input text1 mt_sm" data-bila="custom-css" rows="8" placeholder="/* 自定义样式，保存后立即生效 */"></textarea>
+</div>
+<div class="mt_md">
+  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink">
+    <span class="vui_checkbox--input">
+      <input type="checkbox" class="vui_checkbox--input-original" data-bila="safe-mode">
+      <span class="vui_checkbox--input-box"></span>
+    </span>
+    <span class="vui_checkbox--label">下次启动临时禁用全部增强（仅一次）</span>
+  </label>
+</div>
+<div class="mt_md flex_start">
+  <button type="button" class="vui_button" data-bila="save">保存</button>
+  <span class="b_text text3" data-bila="save-status" style="margin-left:8px"></span>
 </div>`;
 
-    const cb = sec.querySelector('[data-bila="noupdate"]');
-    const input = sec.querySelector('[data-bila="fakever"]');
-    const btn = sec.querySelector('[data-bila="save"]');
+    // Client stylesheet draws checked state via label class, not input:checked
+    sec.addEventListener("change", (event) => {
+      const input = event.target;
+      if (input.type !== "checkbox") return;
+      const label = input.closest("label.vui_checkbox");
+      if (label) label.classList.toggle("vui_checkbox--checked", input.checked);
+    });
 
+    const btn = sec.querySelector('[data-bila="save"]');
     btn.addEventListener("click", async () => {
-      cfg.disableUpdate = cb.checked;
-      cfg.fakeVersion = input.value.trim();
       const b = bridge();
       if (!b) return;
       status(sec, "save-status", "保存中…");
       try {
-        await b.callNative("store/setData", "biliadblock.settings", {
-          disableUpdate: cfg.disableUpdate,
-          fakeVersion: cfg.fakeVersion,
-        });
+        const payload = {
+          disableUpdate: sec.querySelector('[data-bila="noupdate"]').checked,
+          fakeVersion: sec.querySelector('[data-bila="fakever"]').value.trim(),
+          blockKeywords: sec.querySelector('[data-bila="block-keywords"]').value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s),
+          blockMids: sec.querySelector('[data-bila="block-mids"]').value.split(/\r?\n/).map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isInteger(n) && n > 0),
+          minDuration: Math.max(0, parseInt(sec.querySelector('[data-bila="min-duration"]').value, 10) || 0),
+          customCss: sec.querySelector('[data-bila="custom-css"]').value,
+          safeModeOnce: sec.querySelector('[data-bila="safe-mode"]').checked,
+        };
+        for (const t of FEATURE_TOGGLES) {
+          const el = sec.querySelector('[data-bila-toggle="' + t.key + '"]');
+          payload[t.key] = el ? el.checked : true;
+        }
+        await b.callNative("store/setData", "biliadblock.settings", payload);
+        readCfg();
+        applyStyles();
         status(sec, "save-status", "已保存");
         applyVersion();
       } catch (e) {
@@ -423,6 +784,36 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
     });
 
     return sec;
+  }
+
+  function syncEnhanceSection(sec) {
+    try {
+      const warn = sec.querySelector('[data-bila="compat-warn"]');
+      if (warn) {
+        if (cfg.compat && !cfg.compat.verified) {
+          warn.style.display = "";
+          warn.textContent = "当前客户端版本 " + cfg.compat.app + " 未经验证，部分增强可能失效";
+        } else {
+          warn.style.display = "none";
+        }
+      }
+      sec.querySelector('[data-bila="noupdate"]').checked = !!cfg.disableUpdate;
+      sec.querySelector('[data-bila="fakever"]').value = cfg.fakeVersion || "";
+      for (const t of FEATURE_TOGGLES) {
+        const el = sec.querySelector('[data-bila-toggle="' + t.key + '"]');
+        if (el) el.checked = cfg[t.key] !== false;
+      }
+      sec.querySelector('[data-bila="block-keywords"]').value = (cfg.blockKeywords || []).join("\n");
+      sec.querySelector('[data-bila="block-mids"]').value = (cfg.blockMids || []).join("\n");
+      sec.querySelector('[data-bila="min-duration"]').value = cfg.minDuration || 0;
+      sec.querySelector('[data-bila="custom-css"]').value = cfg.customCss || "";
+      sec.querySelector('[data-bila="safe-mode"]').checked = !!cfg.safeModeOnce;
+      // Sync checked class to match input state
+      sec.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+        const label = input.closest("label.vui_checkbox");
+        if (label) label.classList.toggle("vui_checkbox--checked", input.checked);
+      });
+    } catch (e) {}
   }
 
   function removeNativeFontBlock() {
@@ -465,8 +856,7 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
     if (!sec) {
       sec = buildEnhanceSection();
       readCfg();
-      sec.querySelector('[data-bila="noupdate"]').checked = !!cfg.disableUpdate;
-      sec.querySelector('[data-bila="fakever"]').value = cfg.fakeVersion || "";
+      syncEnhanceSection(sec);
     }
 
     const login = padding.querySelector(".settings_content--item.login-item");
@@ -542,6 +932,7 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
 
   function start() {
     readCfg();
+    applyStyles();
     tick();
     applyVersion();
     schedule();
@@ -566,6 +957,7 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
   const timer = setInterval(() => {
     if (bridge()) {
       readCfg();
+      applyStyles();
       tick();
       applyVersion();
       clearInterval(timer);
