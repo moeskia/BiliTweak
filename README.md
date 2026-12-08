@@ -97,7 +97,8 @@
 | `system/getFontsInfo` | 在原列表后追加系统字体族（`dataFont = "sysfont_" + UTF-8 hex`） |
 | `config/getSystemFont` / `config/setSystemFont` | `sysfont_*` 由 hook 处理，并广播 `config/systemFontChange`；其他字体交还原逻辑 |
 | `app/version` / `app/getAppInfo` | 设置了 `fakeVersion` 时改写 `version` / `install_version` |
-| `update/checkForUpdate` / `update/updatePatchNow` | 开启 `disableUpdate` 时直接返回 `true` |
+| `update/checkForUpdate` / `update/updatePatchNow` / `update/downloadUpdate` / `update/quitAndInstall` / `update/updatePatchLater` | 开启 `disableUpdate` 时直接返回 `true` |
+| `config/getIsAutoUpdate` / `config/setIsAutoUpdate` / `config/setIsForceUpdate` | 开启 `disableUpdate` 时依次返回 `false` / `true` / `true`，不执行原逻辑，客户端无法重新开启自动更新 |
 
 页面通过 `html[data-font]` 和 CSS 变量 `--bila-sysfont` 应用字体。
 

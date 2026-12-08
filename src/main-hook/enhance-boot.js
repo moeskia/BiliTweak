@@ -401,10 +401,22 @@
     return true;
   }
 
+  const UPDATE_BLOCK = new Set([
+    "update/checkForUpdate",
+    "update/updatePatchNow",
+    "update/downloadUpdate",
+    "update/quitAndInstall",
+    "update/updatePatchLater",
+  ]);
+
   // Answers a call without the original listener; returns { value } or null.
   function interceptCall(channel, args) {
-    if (cfg.disableUpdate && (channel === "update/checkForUpdate" || channel === "update/updatePatchNow")) {
+    if (cfg.disableUpdate && UPDATE_BLOCK.has(channel)) {
       log("update IPC blocked:", channel);
+      return { value: true };
+    }
+    if (cfg.disableUpdate && channel === "config/getIsAutoUpdate") return { value: false };
+    if (cfg.disableUpdate && (channel === "config/setIsAutoUpdate" || channel === "config/setIsForceUpdate")) {
       return { value: true };
     }
     if (channel === "store/getData" && args[0] === "bilienhance.settings") return { value: publicCfg() };
