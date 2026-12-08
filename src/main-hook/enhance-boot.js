@@ -12,7 +12,7 @@
  *        - disableUpdate: block update IPC and electron-updater calls
  *        - fakeVersion:   spoof app/version + app/getAppInfo.version
  *        - filterFeedAds/hidePageAds/hideGameEntry: per-feature ad/UI toggles
- *        - blockKeywords/blockMids/minDuration: feed content blocking rules
+ *        - blockKeywords/blockMids/minDuration/minViews/maxAgeDays: feed content blocking rules
  *        - customCss: user-supplied CSS injected into every page
  *        - safeModeOnce:  skip all hooks for the next single launch
  *      The renderer reads/writes that object through store/getData /
@@ -74,6 +74,8 @@
     blockMids: [],
     hideSidebarKeys: [],
     minDuration: 0,
+    minViews: 0,
+    maxAgeDays: 0,
     customCss: "",
     safeModeOnce: false,
   };
@@ -97,7 +99,7 @@
     }
     return out;
   }
-  function normalizeMinDuration(v) {
+  function normalizeCount(v) {
     if (typeof v !== "number" || !Number.isFinite(v)) return 0;
     return Math.max(0, Math.floor(v));
   }
@@ -120,6 +122,8 @@
     if (Array.isArray(raw.blockMids)) cfg.blockMids = normalizeMids(raw.blockMids);
     if (Array.isArray(raw.hideSidebarKeys)) cfg.hideSidebarKeys = normalizeSidebarKeys(raw.hideSidebarKeys);
     if (Number.isInteger(raw.minDuration) && raw.minDuration >= 0) cfg.minDuration = raw.minDuration;
+    if (Number.isInteger(raw.minViews) && raw.minViews >= 0) cfg.minViews = raw.minViews;
+    if (Number.isInteger(raw.maxAgeDays) && raw.maxAgeDays >= 0) cfg.maxAgeDays = raw.maxAgeDays;
     if (typeof raw.customCss === "string") cfg.customCss = raw.customCss.slice(0, 65536);
     if (typeof raw.safeModeOnce === "boolean") cfg.safeModeOnce = raw.safeModeOnce;
   } catch (e) {}
@@ -167,6 +171,8 @@
       blockMids: cfg.blockMids.slice(),
       hideSidebarKeys: cfg.hideSidebarKeys.slice(),
       minDuration: cfg.minDuration,
+      minViews: cfg.minViews,
+      maxAgeDays: cfg.maxAgeDays,
       customCss: cfg.customCss,
       safeModeOnce: !!cfg.safeModeOnce,
       compat: { app: compat.app, electron: compat.electron, verified: compat.verified },
@@ -397,7 +403,13 @@
     if (Array.isArray(v.blockMids)) cfg.blockMids = normalizeMids(v.blockMids);
     if (Array.isArray(v.hideSidebarKeys)) cfg.hideSidebarKeys = normalizeSidebarKeys(v.hideSidebarKeys);
     if (typeof v.minDuration === "number" && Number.isFinite(v.minDuration)) {
-      cfg.minDuration = normalizeMinDuration(v.minDuration);
+      cfg.minDuration = normalizeCount(v.minDuration);
+    }
+    if (typeof v.minViews === "number" && Number.isFinite(v.minViews)) {
+      cfg.minViews = normalizeCount(v.minViews);
+    }
+    if (typeof v.maxAgeDays === "number" && Number.isFinite(v.maxAgeDays)) {
+      cfg.maxAgeDays = normalizeCount(v.maxAgeDays);
     }
     if (typeof v.customCss === "string") cfg.customCss = v.customCss.slice(0, 65536);
     if (typeof v.safeModeOnce === "boolean") cfg.safeModeOnce = v.safeModeOnce;
@@ -419,6 +431,8 @@
       "mids=" + cfg.blockMids.length,
       "sidebar=" + cfg.hideSidebarKeys.join(","),
       "minDuration=" + cfg.minDuration,
+      "minViews=" + cfg.minViews,
+      "maxAgeDays=" + cfg.maxAgeDays,
       "css=" + cfg.customCss.length,
       "safeMode=" + !!cfg.safeModeOnce);
     applyUpdaterVersion();

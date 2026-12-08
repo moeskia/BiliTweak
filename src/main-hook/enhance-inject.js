@@ -21,6 +21,8 @@
     blockMids: [],
     hideSidebarKeys: [],
     minDuration: 0,
+    minViews: 0,
+    maxAgeDays: 0,
     customCss: "",
     safeModeOnce: false,
     compat: null,
@@ -67,6 +69,8 @@
         cfg.blockMids = Array.isArray(v.blockMids) ? v.blockMids : [];
         cfg.hideSidebarKeys = Array.isArray(v.hideSidebarKeys) ? v.hideSidebarKeys : [];
         cfg.minDuration = typeof v.minDuration === "number" ? v.minDuration : 0;
+        cfg.minViews = typeof v.minViews === "number" ? v.minViews : 0;
+        cfg.maxAgeDays = typeof v.maxAgeDays === "number" ? v.maxAgeDays : 0;
         cfg.customCss = typeof v.customCss === "string" ? v.customCss : "";
         cfg.safeModeOnce = !!v.safeModeOnce;
         cfg.compat = v.compat || null;
@@ -116,7 +120,8 @@
   const EXTRA_RULES = {};
 
   function hasBlockRules() {
-    return (cfg.blockKeywords.length > 0) || (cfg.blockMids.length > 0) || (cfg.minDuration > 0);
+    return (cfg.blockKeywords.length > 0) || (cfg.blockMids.length > 0) || (cfg.minDuration > 0) ||
+      (cfg.minViews > 0) || (cfg.maxAgeDays > 0);
   }
 
   function itemTitle(x) {
@@ -134,6 +139,18 @@
     if (typeof x.duration === "number") return x.duration;
     if (x.player_args && typeof x.player_args.duration === "number") return x.player_args.duration;
     return 0;
+  }
+  function itemViews(x) {
+    if (!x) return null;
+    const v = x.stat ? (x.stat.view ?? x.stat.play) : undefined;
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    if (typeof v !== "string") return null;
+    const m = v.trim().match(/^(\d+(?:\.\d+)?)(万|亿)?$/);
+    if (!m) return null;
+    return Number(m[1]) * (m[2] === "万" ? 1e4 : m[2] === "亿" ? 1e8 : 1);
+  }
+  function itemPubdate(x) {
+    return x && typeof x.pubdate === "number" && Number.isFinite(x.pubdate) ? x.pubdate : null;
   }
 
   function matchKeyword(title) {
@@ -159,6 +176,14 @@
     if (cfg.minDuration > 0) {
       const dur = itemDuration(x);
       if (dur > 0 && dur < cfg.minDuration) return true;
+    }
+    if (cfg.minViews > 0) {
+      const views = itemViews(x);
+      if (views !== null && views < cfg.minViews) return true;
+    }
+    if (cfg.maxAgeDays > 0) {
+      const pubdate = itemPubdate(x);
+      if (pubdate !== null && Date.now() / 1000 - pubdate > cfg.maxAgeDays * 86400) return true;
     }
     if (compiledMatchers.length > 0 && matchKeyword(title)) return true;
     return false;
@@ -891,6 +916,14 @@ ${sidebarHtml}
     <span class="b_text text3">最短时长（秒，0 关闭）：</span>
     <input type="text" class="vui_input text1" data-bila="min-duration" style="width:100px;margin-left:8px" placeholder="0">
   </div>
+  <div class="flex_start mt_sm">
+    <span class="b_text text3">最低播放量（0 关闭）：</span>
+    <input type="text" class="vui_input text1" data-bila="min-views" style="width:100px;margin-left:8px" placeholder="0">
+  </div>
+  <div class="flex_start mt_sm">
+    <span class="b_text text3">最长发布天数（0 关闭）：</span>
+    <input type="text" class="vui_input text1" data-bila="max-age-days" style="width:100px;margin-left:8px" placeholder="0">
+  </div>
 </div>
 <div class="mt_md">
   <p class="b_text text2">自定义 CSS：</p>
@@ -931,6 +964,8 @@ ${sidebarHtml}
           blockMids: sec.querySelector('[data-bila="block-mids"]').value.split(/\r?\n/).map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isInteger(n) && n > 0),
           hideSidebarKeys: [...sec.querySelectorAll("[data-bila-side]")].filter((el) => el.checked).map((el) => el.getAttribute("data-bila-side")),
           minDuration: Math.max(0, parseInt(sec.querySelector('[data-bila="min-duration"]').value, 10) || 0),
+          minViews: Math.max(0, parseInt(sec.querySelector('[data-bila="min-views"]').value, 10) || 0),
+          maxAgeDays: Math.max(0, parseInt(sec.querySelector('[data-bila="max-age-days"]').value, 10) || 0),
           customCss: sec.querySelector('[data-bila="custom-css"]').value,
           safeModeOnce: sec.querySelector('[data-bila="safe-mode"]').checked,
         };
@@ -974,6 +1009,8 @@ ${sidebarHtml}
         el.checked = (cfg.hideSidebarKeys || []).indexOf(el.getAttribute("data-bila-side")) !== -1;
       });
       sec.querySelector('[data-bila="min-duration"]').value = cfg.minDuration || 0;
+      sec.querySelector('[data-bila="min-views"]').value = cfg.minViews || 0;
+      sec.querySelector('[data-bila="max-age-days"]').value = cfg.maxAgeDays || 0;
       sec.querySelector('[data-bila="custom-css"]').value = cfg.customCss || "";
       sec.querySelector('[data-bila="safe-mode"]').checked = !!cfg.safeModeOnce;
       // Sync checked class to match input state
