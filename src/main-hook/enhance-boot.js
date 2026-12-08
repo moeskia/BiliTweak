@@ -72,10 +72,13 @@
     blockTelemetry: false,
     blockKeywords: [],
     blockMids: [],
+    hideSidebarKeys: [],
     minDuration: 0,
     customCss: "",
     safeModeOnce: false,
   };
+
+  const SIDEBAR_KEYS = new Set(["selected", "dynamic", "mine", "upload", "message", "theme"]);
 
   function normalizeKeywords(arr) {
     return arr
@@ -86,6 +89,13 @@
   }
   function normalizeMids(arr) {
     return arr.filter((m) => Number.isInteger(m) && m > 0).slice(0, 2000);
+  }
+  function normalizeSidebarKeys(arr) {
+    const out = [];
+    for (const k of arr) {
+      if (typeof k === "string" && SIDEBAR_KEYS.has(k) && out.indexOf(k) === -1) out.push(k);
+    }
+    return out;
   }
   function normalizeMinDuration(v) {
     if (typeof v !== "number" || !Number.isFinite(v)) return 0;
@@ -108,6 +118,7 @@
     if (typeof raw.blockTelemetry === "boolean") cfg.blockTelemetry = raw.blockTelemetry;
     if (Array.isArray(raw.blockKeywords)) cfg.blockKeywords = normalizeKeywords(raw.blockKeywords);
     if (Array.isArray(raw.blockMids)) cfg.blockMids = normalizeMids(raw.blockMids);
+    if (Array.isArray(raw.hideSidebarKeys)) cfg.hideSidebarKeys = normalizeSidebarKeys(raw.hideSidebarKeys);
     if (Number.isInteger(raw.minDuration) && raw.minDuration >= 0) cfg.minDuration = raw.minDuration;
     if (typeof raw.customCss === "string") cfg.customCss = raw.customCss.slice(0, 65536);
     if (typeof raw.safeModeOnce === "boolean") cfg.safeModeOnce = raw.safeModeOnce;
@@ -154,6 +165,7 @@
       blockTelemetry: !!cfg.blockTelemetry,
       blockKeywords: cfg.blockKeywords.slice(),
       blockMids: cfg.blockMids.slice(),
+      hideSidebarKeys: cfg.hideSidebarKeys.slice(),
       minDuration: cfg.minDuration,
       customCss: cfg.customCss,
       safeModeOnce: !!cfg.safeModeOnce,
@@ -383,6 +395,7 @@
     if (typeof v.blockTelemetry === "boolean") cfg.blockTelemetry = v.blockTelemetry;
     if (Array.isArray(v.blockKeywords)) cfg.blockKeywords = normalizeKeywords(v.blockKeywords);
     if (Array.isArray(v.blockMids)) cfg.blockMids = normalizeMids(v.blockMids);
+    if (Array.isArray(v.hideSidebarKeys)) cfg.hideSidebarKeys = normalizeSidebarKeys(v.hideSidebarKeys);
     if (typeof v.minDuration === "number" && Number.isFinite(v.minDuration)) {
       cfg.minDuration = normalizeMinDuration(v.minDuration);
     }
@@ -404,6 +417,7 @@
       "telemetry=" + !!cfg.blockTelemetry,
       "keywords=" + cfg.blockKeywords.length,
       "mids=" + cfg.blockMids.length,
+      "sidebar=" + cfg.hideSidebarKeys.join(","),
       "minDuration=" + cfg.minDuration,
       "css=" + cfg.customCss.length,
       "safeMode=" + !!cfg.safeModeOnce);

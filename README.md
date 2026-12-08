@@ -84,6 +84,7 @@
   "blockTelemetry": false,      // 拦截 fetch/XHR/sendBeacon 埋点
   "blockKeywords": [],          // 标题关键字，"/re/flags" 形式为正则；≤500 条，每条 ≤100 字符
   "blockMids": [],              // UP 主 mid（正整数），≤2000 个
+  "hideSidebarKeys": [],        // 隐藏侧栏单项，可选：selected/dynamic/mine/upload/message/theme
   "minDuration": 0,             // 推荐流最短时长（秒）
   "customCss": "",              // ≤64KB，注入所有页面
   "safeModeOnce": false         // 下次启动跳过全部 hook，随后自动复位

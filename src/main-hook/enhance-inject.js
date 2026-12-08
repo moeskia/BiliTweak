@@ -19,6 +19,7 @@
     blockTelemetry: false,
     blockKeywords: [],
     blockMids: [],
+    hideSidebarKeys: [],
     minDuration: 0,
     customCss: "",
     safeModeOnce: false,
@@ -64,6 +65,7 @@
         cfg.blockTelemetry = typeof v.blockTelemetry === "boolean" ? v.blockTelemetry : false;
         cfg.blockKeywords = Array.isArray(v.blockKeywords) ? v.blockKeywords : [];
         cfg.blockMids = Array.isArray(v.blockMids) ? v.blockMids : [];
+        cfg.hideSidebarKeys = Array.isArray(v.hideSidebarKeys) ? v.hideSidebarKeys : [];
         cfg.minDuration = typeof v.minDuration === "number" ? v.minDuration : 0;
         cfg.customCss = typeof v.customCss === "string" ? v.customCss : "";
         cfg.safeModeOnce = !!v.safeModeOnce;
@@ -511,6 +513,15 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
 li.sidebar-game,li[data-fold-key="game"]{display:none!important}
 `;
 
+  const SIDEBAR_KEYS = [
+    { key: "selected", label: "精选" },
+    { key: "dynamic", label: "动态" },
+    { key: "mine", label: "我的" },
+    { key: "upload", label: "投稿" },
+    { key: "message", label: "消息" },
+    { key: "theme", label: "主题" },
+  ];
+
   // Feature 2: hidePlayerOverlays — end-screen recommendation wall, charge, follow overlays
   const CSS_PLAYER = `
 .bpx-player-ending-related,.bpx-player-ending-functions-electric,.bpx-player-ending-functions-upinfo{display:none!important}
@@ -542,6 +553,12 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
     else removeStyle("bila-ad-style");
     if (cfg.hideGameEntry) ensureStyle("bila-game-style", CSS_GAME);
     else removeStyle("bila-game-style");
+    if (cfg.hideSidebarKeys.length) {
+      const css = cfg.hideSidebarKeys.map((k) => 'li[data-fold-key="' + k + '"]{display:none!important}').join("\n");
+      ensureStyle("bila-sidebar-style", css);
+    } else {
+      removeStyle("bila-sidebar-style");
+    }
     if (cfg.hidePlayerOverlays) ensureStyle("bila-player-style", CSS_PLAYER);
     else removeStyle("bila-player-style");
     if (cfg.customCss) ensureStyle("bila-user-css", cfg.customCss);
@@ -816,6 +833,18 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
   </label>`;
     }
 
+    let sidebarHtml = "";
+    for (const s of SIDEBAR_KEYS) {
+      sidebarHtml += `
+  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm" style="display:flex">
+    <span class="vui_checkbox--input">
+      <input type="checkbox" class="vui_checkbox--input-original" data-bila-side="${s.key}">
+      <span class="vui_checkbox--input-box"></span>
+    </span>
+    <span class="vui_checkbox--label">${s.label}</span>
+  </label>`;
+    }
+
     sec.innerHTML = `
 <h4 class="b_text mt_0">增强设置</h4>
 <p class="b_text text3 mt_sm" data-bila="compat-warn" style="display:none;color:var(--brand_pink,#fb7299)"></p>
@@ -849,6 +878,8 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
 <div class="mt_md">
   <p class="b_text text2">过滤与界面<span class="b_text text3" style="margin-left:8px">部分选项重启后生效</span></p>
 ${toggleHtml}
+  <p class="b_text text2 mt_sm" style="margin-top:16px">侧栏精简：</p>
+${sidebarHtml}
 </div>
 <div class="mt_md">
   <p class="b_text text2">推荐屏蔽：</p>
@@ -898,6 +929,7 @@ ${toggleHtml}
           fakeVersion: sec.querySelector('[data-bila="fakever"]').value.trim(),
           blockKeywords: sec.querySelector('[data-bila="block-keywords"]').value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s),
           blockMids: sec.querySelector('[data-bila="block-mids"]').value.split(/\r?\n/).map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isInteger(n) && n > 0),
+          hideSidebarKeys: [...sec.querySelectorAll("[data-bila-side]")].filter((el) => el.checked).map((el) => el.getAttribute("data-bila-side")),
           minDuration: Math.max(0, parseInt(sec.querySelector('[data-bila="min-duration"]').value, 10) || 0),
           customCss: sec.querySelector('[data-bila="custom-css"]').value,
           safeModeOnce: sec.querySelector('[data-bila="safe-mode"]').checked,
@@ -938,6 +970,9 @@ ${toggleHtml}
       }
       sec.querySelector('[data-bila="block-keywords"]').value = (cfg.blockKeywords || []).join("\n");
       sec.querySelector('[data-bila="block-mids"]').value = (cfg.blockMids || []).join("\n");
+      sec.querySelectorAll("[data-bila-side]").forEach((el) => {
+        el.checked = (cfg.hideSidebarKeys || []).indexOf(el.getAttribute("data-bila-side")) !== -1;
+      });
       sec.querySelector('[data-bila="min-duration"]').value = cfg.minDuration || 0;
       sec.querySelector('[data-bila="custom-css"]').value = cfg.customCss || "";
       sec.querySelector('[data-bila="safe-mode"]').checked = !!cfg.safeModeOnce;
