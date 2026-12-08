@@ -11,12 +11,21 @@
  *   3. honour settings stored in %LOCALAPPDATA%\BiliAdBlock\settings.json:
  *        - disableUpdate: block update IPC and electron-updater calls
  *        - fakeVersion:   spoof app/version + app/getAppInfo.version
+ *        - filterFeedAds/hidePageAds/hideGameEntry: per-feature ad/UI toggles
+ *        - blockKeywords/blockMids/minDuration: feed content blocking rules
+ *        - customCss: user-supplied CSS injected into every page
+ *        - safeModeOnce:  skip all hooks for the next single launch
  *      The renderer reads/writes that object through store/getData /
  *      store/setData with the key "biliadblock.settings".
+ *
+ * Compatibility is verified against the versions below; publicCfg() exposes the
+ * result as a read-only `compat` object so the UI can warn on mismatch.
  */
 (function () {
   if (global.__BILI_ADBLOCK_BOOT__) return;
   global.__BILI_ADBLOCK_BOOT__ = 1;
+
+  const VERIFIED = { app: ["1.11.0"], electron: ["21.3.3"] };
 
   let electron;
   try {
@@ -48,13 +57,65 @@
 
   // ---------------------------------------------------------------- settings
 
-  const cfg = { disableUpdate: false, fakeVersion: "", systemFont: null };
+  const cfg = {
+    disableUpdate: false,
+    fakeVersion: "",
+    systemFont: null,
+    filterFeedAds: true,
+    hidePageAds: true,
+    hideGameEntry: true,
+    hideLivePgcCards: false,
+    hidePlayerOverlays: true,
+    hideCommentAds: true,
+    blockTelemetry: false,
+    blockKeywords: [],
+    blockMids: [],
+    minDuration: 0,
+    customCss: "",
+    safeModeOnce: false,
+  };
+
+  function normalizeKeywords(arr) {
+    return arr
+      .filter((k) => typeof k === "string")
+      .map((k) => k.slice(0, 100))
+      .filter((k) => k.length > 0)
+      .slice(0, 500);
+  }
+  function normalizeMids(arr) {
+    return arr.filter((m) => Number.isInteger(m) && m > 0).slice(0, 2000);
+  }
+  function normalizeMinDuration(v) {
+    if (typeof v !== "number" || !Number.isFinite(v)) return 0;
+    return Math.max(0, Math.floor(v));
+  }
+
   try {
     const raw = JSON.parse(fs.readFileSync(CFG_FILE, "utf8"));
     if (typeof raw.disableUpdate === "boolean") cfg.disableUpdate = raw.disableUpdate;
     if (typeof raw.fakeVersion === "string") cfg.fakeVersion = raw.fakeVersion;
     if (raw.systemFont && typeof raw.systemFont === "object") cfg.systemFont = raw.systemFont;
+    if (typeof raw.filterFeedAds === "boolean") cfg.filterFeedAds = raw.filterFeedAds;
+    if (typeof raw.hidePageAds === "boolean") cfg.hidePageAds = raw.hidePageAds;
+    if (typeof raw.hideGameEntry === "boolean") cfg.hideGameEntry = raw.hideGameEntry;
+    if (typeof raw.hideLivePgcCards === "boolean") cfg.hideLivePgcCards = raw.hideLivePgcCards;
+    if (typeof raw.hidePlayerOverlays === "boolean") cfg.hidePlayerOverlays = raw.hidePlayerOverlays;
+    if (typeof raw.hideCommentAds === "boolean") cfg.hideCommentAds = raw.hideCommentAds;
+    if (typeof raw.blockTelemetry === "boolean") cfg.blockTelemetry = raw.blockTelemetry;
+    if (Array.isArray(raw.blockKeywords)) cfg.blockKeywords = normalizeKeywords(raw.blockKeywords);
+    if (Array.isArray(raw.blockMids)) cfg.blockMids = normalizeMids(raw.blockMids);
+    if (Number.isInteger(raw.minDuration) && raw.minDuration >= 0) cfg.minDuration = raw.minDuration;
+    if (typeof raw.customCss === "string") cfg.customCss = raw.customCss.slice(0, 65536);
+    if (typeof raw.safeModeOnce === "boolean") cfg.safeModeOnce = raw.safeModeOnce;
   } catch (e) {}
+
+  // Safe mode: consume the one-shot flag and exit before any patching.
+  if (cfg.safeModeOnce) {
+    cfg.safeModeOnce = false;
+    try { fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 2)); } catch (e) {}
+    log("safe mode: skipped all hooks for this launch");
+    return;
+  }
 
   function saveCfg() {
     try {
@@ -65,8 +126,33 @@
     }
   }
 
+  const realAppVersion = app.getVersion();
+  const electronVersion = process.versions.electron || "";
+  const compat = {
+    app: realAppVersion,
+    electron: electronVersion,
+    verified: VERIFIED.app.indexOf(realAppVersion) !== -1 && VERIFIED.electron.indexOf(electronVersion) !== -1,
+  };
+  log("compat: app=" + compat.app + " electron=" + compat.electron + " verified=" + compat.verified);
+
   function publicCfg() {
-    return { disableUpdate: !!cfg.disableUpdate, fakeVersion: cfg.fakeVersion || "" };
+    return {
+      disableUpdate: !!cfg.disableUpdate,
+      fakeVersion: cfg.fakeVersion || "",
+      filterFeedAds: !!cfg.filterFeedAds,
+      hidePageAds: !!cfg.hidePageAds,
+      hideGameEntry: !!cfg.hideGameEntry,
+      hideLivePgcCards: !!cfg.hideLivePgcCards,
+      hidePlayerOverlays: !!cfg.hidePlayerOverlays,
+      hideCommentAds: !!cfg.hideCommentAds,
+      blockTelemetry: !!cfg.blockTelemetry,
+      blockKeywords: cfg.blockKeywords.slice(),
+      blockMids: cfg.blockMids.slice(),
+      minDuration: cfg.minDuration,
+      customCss: cfg.customCss,
+      safeModeOnce: !!cfg.safeModeOnce,
+      compat: { app: compat.app, electron: compat.electron, verified: compat.verified },
+    };
   }
 
   function broadcast(channel, payload) {
@@ -280,9 +366,37 @@
     const v = value && typeof value === "object" ? value : {};
     if (typeof v.disableUpdate === "boolean") cfg.disableUpdate = v.disableUpdate;
     if (typeof v.fakeVersion === "string") cfg.fakeVersion = v.fakeVersion.trim();
+    if (typeof v.filterFeedAds === "boolean") cfg.filterFeedAds = v.filterFeedAds;
+    if (typeof v.hidePageAds === "boolean") cfg.hidePageAds = v.hidePageAds;
+    if (typeof v.hideGameEntry === "boolean") cfg.hideGameEntry = v.hideGameEntry;
+    if (typeof v.hideLivePgcCards === "boolean") cfg.hideLivePgcCards = v.hideLivePgcCards;
+    if (typeof v.hidePlayerOverlays === "boolean") cfg.hidePlayerOverlays = v.hidePlayerOverlays;
+    if (typeof v.hideCommentAds === "boolean") cfg.hideCommentAds = v.hideCommentAds;
+    if (typeof v.blockTelemetry === "boolean") cfg.blockTelemetry = v.blockTelemetry;
+    if (Array.isArray(v.blockKeywords)) cfg.blockKeywords = normalizeKeywords(v.blockKeywords);
+    if (Array.isArray(v.blockMids)) cfg.blockMids = normalizeMids(v.blockMids);
+    if (typeof v.minDuration === "number" && Number.isFinite(v.minDuration)) {
+      cfg.minDuration = normalizeMinDuration(v.minDuration);
+    }
+    if (typeof v.customCss === "string") cfg.customCss = v.customCss.slice(0, 65536);
+    if (typeof v.safeModeOnce === "boolean") cfg.safeModeOnce = v.safeModeOnce;
     saveCfg();
     broadcast("biliadblock/settingsChange", publicCfg());
-    log("settings changed:", JSON.stringify(publicCfg()));
+    log("settings changed:",
+      "disableUpdate=" + !!cfg.disableUpdate,
+      "fakeVersion=" + (cfg.fakeVersion || ""),
+      "filterFeedAds=" + !!cfg.filterFeedAds,
+      "hidePageAds=" + !!cfg.hidePageAds,
+      "hideGameEntry=" + !!cfg.hideGameEntry,
+      "livePgc=" + !!cfg.hideLivePgcCards,
+      "playerOv=" + !!cfg.hidePlayerOverlays,
+      "cmAds=" + !!cfg.hideCommentAds,
+      "telemetry=" + !!cfg.blockTelemetry,
+      "keywords=" + cfg.blockKeywords.length,
+      "mids=" + cfg.blockMids.length,
+      "minDuration=" + cfg.minDuration,
+      "css=" + cfg.customCss.length,
+      "safeMode=" + !!cfg.safeModeOnce);
     applyUpdaterVersion();
     return true;
   }
