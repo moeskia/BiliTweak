@@ -966,6 +966,17 @@ li.sidebar-game,li[data-fold-key="game"]{display:none!important}
     pop.classList.remove("open", "bila-up");
   }
 
+  document.addEventListener("click", (event) => {
+    document.querySelectorAll(".bila-enhance .bila-dropdown-pop.open").forEach((pop) => {
+      if (!pop.parentElement.contains(event.target)) closeDropdown(pop);
+    });
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      document.querySelectorAll(".bila-enhance .bila-dropdown-pop.open").forEach(closeDropdown);
+    }
+  });
+
   function openDropdown(pop, scrollActive) {
     pop.classList.remove("bila-up");
     pop.classList.add("open");
@@ -1222,16 +1233,6 @@ ${homeTabHtml}
     };
     cdnInput.addEventListener("focus", openCdnPop);
     cdnInput.addEventListener("click", openCdnPop);
-    document.addEventListener("click", (event) => {
-      document.querySelectorAll(".bila-enhance .bila-dropdown-pop.open").forEach((pop) => {
-        if (!pop.parentElement.contains(event.target)) closeDropdown(pop);
-      });
-    }, true);
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        document.querySelectorAll(".bila-enhance .bila-dropdown-pop.open").forEach(closeDropdown);
-      }
-    });
 
     const btn = sec.querySelector('[data-bila="save"]');
     btn.addEventListener("click", async () => {
