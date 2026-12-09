@@ -5,11 +5,44 @@ function normalizeCdnHost(value) {
   return host.length <= 253 && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : "";
 }
 
+// BilibiliSponsorBlock 公共节点（顺序即面板显示顺序，首项为默认线路）
+const SB_SERVERS = [
+  { label: "主站 SG", url: "https://bsb.prts.cc" },
+  { label: "主站", url: "https://bsb.mugendaimewtype.com" },
+  { label: "镜像 广州", url: "https://120-25-171-215.sslip.io" },
+  { label: "镜像 Cloudflare", url: "https://bsb.958008.xyz" },
+  { label: "镜像 香港", url: "https://bsb.nekoha149.dpdns.org" },
+  { label: "镜像 台湾", url: "https://bsb.yqu.moe" },
+  { label: "镜像 Cloudflare", url: "https://bsb.9612306.xyz" },
+  { label: "镜像 EdgeOne", url: "https://eo.bsb.9612306.xyz" },
+  { label: "镜像 EdgeOne", url: "https://bsb.nkbe.top" },
+];
+
+function normalizeSbServer(value) {
+  const url = value.trim().replace(/\/+$/, "");
+  return SB_SERVERS.some((server) => server.url === url) ? url : "";
+}
+
+// 类别中文名沿用上游 BilibiliSponsorBlock 配置
+const SB_CATEGORIES = [
+  { value: "sponsor", label: "广告" },
+  { value: "selfpromo", label: "自我推广" },
+  { value: "exclusive_access", label: "品牌合作" },
+  { value: "interaction", label: "互动提醒" },
+  { value: "intro", label: "片头" },
+  { value: "outro", label: "片尾" },
+  { value: "preview", label: "预览/回顾" },
+  { value: "filler", label: "闲聊" },
+  { value: "music_offtopic", label: "非音乐部分" },
+  { value: "poi_highlight", label: "精彩时刻" },
+];
+
 const GROUPS = [
   { id: "basic", title: "基础" },
   { id: "ads", title: "广告过滤" },
   { id: "page", title: "页面精简" },
   { id: "privacy", title: "播放与隐私" },
+  { id: "sponsor", title: "空降助手" },
   { id: "block", title: "推荐屏蔽" },
   { id: "advanced", title: "高级" },
 ];
@@ -30,12 +63,20 @@ const SETTINGS = [
   { key: "showAvId", type: "bool", def: true, label: "播放页显示 AV 号", ui: "toggle", group: "privacy" },
   { key: "blockTelemetry", type: "bool", def: false, label: "拦截埋点上报", hint: "data.bilibili.com 日志", ui: "toggle", group: "privacy" },
   { key: "stealthLive", type: "bool", def: false, label: "隐身进入直播间", hint: "不发送进房通知，弹幕以游客身份连接", ui: "toggle", group: "privacy" },
+  { key: "sponsorBlock", type: "bool", def: true, label: "自动跳过片段", hint: "BilibiliSponsorBlock 数据", ui: "toggle", group: "sponsor" },
+  {
+    key: "sbCategories", type: "keys",
+    def: ["sponsor", "selfpromo", "exclusive_access", "interaction", "intro", "outro", "preview", "filler", "music_offtopic"],
+    ui: { kind: "group", attr: "data-bila-sb-category", label: "处理类别" }, group: "sponsor",
+    options: SB_CATEGORIES,
+  },
+  { key: "sbServer", type: "string", def: "", trim: true, normalize: normalizeSbServer, ui: { kind: "dropdown", el: "sb-server" }, group: "sponsor" },
   { key: "blockKeywords", type: "strings", def: [], ui: { kind: "lines", el: "block-keywords" }, group: "block" },
   { key: "blockUpNames", type: "strings", def: [], ui: { kind: "lines", el: "block-upnames" }, group: "block" },
   { key: "blockReasons", type: "strings", def: [], ui: { kind: "lines", el: "block-reasons" }, group: "block" },
   { key: "blockMids", type: "ids", def: [], ui: { kind: "intLines", el: "block-mids" }, group: "block" },
   {
-    key: "hideSidebarKeys", type: "keys", def: [], ui: { kind: "group", attr: "data-bila-side" }, group: "page",
+    key: "hideSidebarKeys", type: "keys", def: [], ui: { kind: "group", attr: "data-bila-side", label: "侧栏" }, group: "page",
     options: [
       { value: "selected", label: "精选" },
       { value: "dynamic", label: "动态" },
@@ -46,7 +87,7 @@ const SETTINGS = [
     ],
   },
   {
-    key: "hideHomeTabs", type: "keys", def: [], ui: { kind: "group", attr: "data-bila-hometab" }, group: "page",
+    key: "hideHomeTabs", type: "keys", def: [], ui: { kind: "group", attr: "data-bila-hometab", label: "首页标签" }, group: "page",
     options: [
       { value: "live", label: "直播" },
       { value: "hot", label: "热门" },
@@ -105,4 +146,4 @@ function normalize(entry, value) {
   }
 }
 
-module.exports = { SETTINGS, GROUPS, defaults, normalize };
+module.exports = { SETTINGS, GROUPS, SB_SERVERS, SB_CATEGORIES, defaults, normalize };

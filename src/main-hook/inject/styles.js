@@ -63,6 +63,21 @@ html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-avid{color:inherit;font-size:inherit;cursor:pointer;margin-left:8px}
 `;
 
+const CSS_SPONSOR = `
+:root{--sb-category-sponsor:#00d400;--sb-category-selfpromo:#ffff00;--sb-category-exclusive_access:#008a5c;--sb-category-interaction:#cc00ff;--sb-category-intro:#00ffff;--sb-category-outro:#0202ed;--sb-category-preview:#008fd6;--sb-category-filler:#7300ff;--sb-category-music_offtopic:#ff9900;--sb-category-poi_highlight:#ff1684}
+.bila-sb-marker-wrap{position:absolute;left:0;top:0;width:100%;height:100%;z-index:2;pointer-events:none;overflow:hidden}
+.bila-sb-marker{position:absolute;top:0;height:100%;min-width:1px;opacity:.75}
+.bila-sb-notice{position:absolute;left:20px;bottom:60px;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:4px;background:rgba(0,0,0,.7);color:#fff;font-size:14px;z-index:100;transition:opacity .3s}
+.bila-sb-notice .bila-sb-undo{padding:2px 8px;border:1px solid rgba(255,255,255,.6);border-radius:4px;background:transparent;color:#fff;font-size:13px;cursor:pointer}
+.bila-sb-notice .bila-sb-undo:hover{border-color:#fff}
+.bila-sb-skip{position:absolute;right:20px;bottom:60px;z-index:100;padding:8px 12px;border-radius:4px;border:1px solid #999;background:rgba(0,0,0,.1);color:var(--text1,#18191c);font-size:14px;cursor:pointer}
+.bila-sb-skip:hover{background:rgba(99,99,99,.3);border-color:#fff}
+.bila-enhance .bila-sb-server-row{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.bila-enhance .bila-sb-server-row .bila-dropdown{width:380px;max-width:100%}
+.bila-enhance .bila-sb-server-row .bila-dropdown .dropdown_select--button{width:100%}
+.bila-enhance .bila-sb-server-row .dropdown_select--option-title{font-size:14px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+`;
+
 const CSS_ADS = `
 .ad-area,.picture-ad-card,.ad-floor,.bili-ad,.popup-ad{display:none!important}
 `;
@@ -108,6 +123,7 @@ function removeStyle(id) {
 
 function applyStyles() {
   ensureStyle("bila-enhance-style", CSS_BASE);
+  ensureStyle("bila-sb-style", CSS_SPONSOR);
   if (cfg.hidePageAds) ensureStyle("bila-ad-style", CSS_ADS);
   else removeStyle("bila-ad-style");
   if (cfg.hideGameEntry) ensureStyle("bila-game-style", CSS_GAME);

@@ -1,6 +1,6 @@
 # BiliEnhance
 
-通过 `version.dll` 代理注入，增强哔哩哔哩 Windows PC 客户端：去广告、调整侧栏、字体替换、禁止更新、伪装版本号、推荐流屏蔽、自定义 CSS。不修改客户端安装目录下的任何原始文件（只新增一个 `version.dll`）。
+通过 `version.dll` 代理注入，增强哔哩哔哩 Windows PC 客户端：去广告、调整侧栏、字体替换、禁止更新、伪装版本号、推荐流屏蔽、空降助手（跳过 BilibiliSponsorBlock 片段）、自定义 CSS。不修改客户端安装目录下的任何原始文件（只新增一个 `version.dll`）。
 
 - 目标：哔哩哔哩 PC 客户端 v1.11.0，Electron 21.3.3，x64，默认安装于 `C:\Program Files\bilibili`
 - 兼容性白名单：[index.js](src/main-hook/boot/index.js) 中的 `VERIFIED`；版本不符时 UI 显示警告，但仍会运行
@@ -38,7 +38,7 @@
 | [src/dll/version_proxy.cpp](src/dll/version_proxy.cpp) | 1 | 导出转发、IAT hook、指纹校验、写 `dll.log` |
 | [src/dll/version.def](src/dll/version.def) | 1 | 17 个导出别名（避免与 `winver.h` 原型冲突） |
 | [src/main-hook/boot/](src/main-hook/boot/) | 2 | 主进程模块：`index.js`（启动顺序）、`log.js`、`settings.js`、`fonts.js`、`version.js`、`updater.js`、`ipc.js`、`inject.js` |
-| [src/main-hook/inject/](src/main-hook/inject/) | 3 | 页面模块：`index.js`（初始化顺序）、`config.js`、`feed.js`、`comments.js`、`api.js`、`live.js`、`hooks.js`、`share.js`、`styles.js`、`page.js`、`settings-panel.js`、`driver.js` |
+| [src/main-hook/inject/](src/main-hook/inject/) | 3 | 页面模块：`index.js`（初始化顺序）、`config.js`、`feed.js`、`comments.js`、`api.js`、`live.js`、`hooks.js`、`share.js`、`styles.js`、`page.js`、`sponsorblock.js`、`settings-panel.js`、`driver.js` |
 | [src/main-hook/shared/](src/main-hook/shared/) | 共享 | 纯 JS 共享模块：`settings-schema.js` 统一配置默认值、校验、对外可见性与面板控件描述 |
 | [tools/build-hooks.js](tools/build-hooks.js) | 构建 | CommonJS 小打包器 + 语法检查 |
 | [tools/asar-patch.js](tools/asar-patch.js) | 构建 | 读取原 asar，加入两个 hook 文件，在入口前插入 `require`，生成补丁 asar 与 `stamp.bin` |
@@ -91,6 +91,9 @@
   "showAvId": true,             // 播放页显示 AV 号，点击复制
   "blockTelemetry": false,      // 拦截 fetch/XHR/sendBeacon 埋点
   "stealthLive": false,         // 隐身进入直播间，弹幕以游客身份连接
+  "sponsorBlock": true,         // 空降助手：自动跳过 BilibiliSponsorBlock 片段
+  "sbCategories": ["sponsor", "selfpromo", "exclusive_access", "interaction", "intro", "outro", "preview", "filler", "music_offtopic"], // 勾选的类别执行 skip/mute
+  "sbServer": "",               // BilibiliSponsorBlock 数据服务器，留空使用 https://bsb.prts.cc
   "blockKeywords": [],          // 标题关键字，"/re/flags" 形式为正则；≤500 条，每条 ≤100 字符
   "blockUpNames": [],           // UP 主名匹配规则，格式同 blockKeywords
   "blockReasons": [],           // 推荐理由匹配规则，格式同 blockKeywords

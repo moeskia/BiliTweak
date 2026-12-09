@@ -1,8 +1,9 @@
 "use strict";
-const { SETTINGS, GROUPS } = require("../shared/settings-schema");
+const { SETTINGS, GROUPS, SB_SERVERS } = require("../shared/settings-schema");
 const { cfg, state, bridge, readCfg } = require("./config");
 const { SIDEBAR_KEYS, HOME_TAB_KEYS, applyStyles, applyVersion } = require("./styles");
 const { applyConfiguredFont, applyFontVar } = require("./page");
+const { probeServers } = require("./sponsorblock");
 
 
 /* ------------------------------------------------------------------ settings panel */
@@ -136,6 +137,104 @@ const CDN_HOSTS = [
   { label: "upos-hz-mirrorakam.akamaized.net", host: "upos-hz-mirrorakam.akamaized.net" },
 ];
 
+function sbCurrentServer() {
+  return SB_SERVERS.find((server) => server.url === cfg.sbServer) || SB_SERVERS[0];
+}
+
+function sbServerText(sec, server) {
+  let text = server.label + " - " + server.url.replace(/^https?:\/\//, "");
+  const probe = sec.__bilaSbProbe && sec.__bilaSbProbe[server.url];
+  if (probe) {
+    if (probe.status === "ok" && probe.latency !== null) text += " · " + probe.latency + " ms";
+    else text += " · " + ({ timeout: "超时", fail: "失败", format: "格式异常" }[probe.status] || "失败");
+    if (sec.__bilaSbBest === server.url) text += " · 推荐";
+  }
+  return text;
+}
+
+function renderSbServers(sec) {
+  const pop = sec.querySelector('[data-bila="sb-server-pop"]');
+  if (!pop) return;
+  const current = sbCurrentServer().url;
+  pop.querySelectorAll("[data-bila-sb-server]").forEach((option) => {
+    const server = SB_SERVERS.find((item) => item.url === option.getAttribute("data-bila-sb-server"));
+    if (!server) return;
+    option.querySelector(".dropdown_select--option-title").textContent = sbServerText(sec, server);
+    option.classList.toggle("is-active", server.url === current);
+  });
+  const label = sec.querySelector('[data-bila="sb-server-label"]');
+  if (label) label.textContent = sbServerText(sec, sbCurrentServer());
+}
+
+function populateSbServers(sec) {
+  const btn = sec.querySelector('[data-bila="sb-server-btn"]');
+  const pop = sec.querySelector('[data-bila="sb-server-pop"]');
+  if (!btn || !pop) return;
+  if (!pop.children.length) {
+    for (const server of SB_SERVERS) {
+      const option = document.createElement("div");
+      option.className = "dropdown_select--option cs_pointer";
+      option.setAttribute("data-bila-sb-server", server.url);
+      const title = document.createElement("div");
+      title.className = "dropdown_select--option-title";
+      option.appendChild(title);
+      option.addEventListener("click", async (event) => {
+        event.stopPropagation();
+        closeDropdown(pop);
+        try {
+          await bridge().callNative("store/setData", "bilienhance.settings", { sbServer: server.url });
+          readCfg();
+          renderSbServers(sec);
+          status(sec, "sponsor", "已保存");
+        } catch (e) {
+          renderSbServers(sec);
+          status(sec, "sponsor", "保存失败");
+        }
+      });
+      pop.appendChild(option);
+    }
+  }
+  if (!sec.__bilaSbBound) {
+    sec.__bilaSbBound = true;
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (pop.classList.contains("open")) closeDropdown(pop);
+      else {
+        renderSbServers(sec);
+        openDropdown(pop, true);
+      }
+    });
+    const speed = sec.querySelector('[data-bila="sb-speedtest"]');
+    if (speed) {
+      speed.addEventListener("click", async () => {
+        speed.disabled = true;
+        speed.textContent = "测速中…";
+        status(sec, "sponsor", "正在测速…");
+        try {
+          const results = await probeServers();
+          sec.__bilaSbProbe = {};
+          for (const result of results) sec.__bilaSbProbe[result.url] = result;
+          const usable = results.filter((result) => result.status === "ok" && result.latency !== null)
+            .sort((a, b) => a.latency - b.latency);
+          sec.__bilaSbBest = usable[0] ? usable[0].url : "";
+          renderSbServers(sec);
+          status(sec, "sponsor", usable[0] ? "测速完成，最快：" + usable[0].label : "测速完成，无可用节点");
+        } catch (e) {
+          status(sec, "sponsor", "测速失败");
+        } finally {
+          speed.disabled = false;
+          speed.textContent = "测速";
+        }
+      });
+    }
+  }
+  renderSbServers(sec);
+}
+
+function syncSbServer(sec) {
+  renderSbServers(sec);
+}
+
 function statusHtml(group) {
   return `<span class="b_text text3" data-bila-status="${group}"></span>`;
 }
@@ -185,7 +284,18 @@ function buildEnhanceSection() {
   </span>
   <span class="vui_checkbox--label">禁止检查 / 下载更新</span>
 </label>
-${saveButton(group.id)}` : group.id === "page" ? "" : group.id === "block" ? `
+${saveButton(group.id)}` : group.id === "page" ? "" : group.id === "sponsor" ? `
+<p class="b_text text2">数据服务器（点击选项立即保存）：</p>
+<div class="bila-sb-server-row mt_sm">
+  <div class="bila-dropdown">
+    <button type="button" class="vui_button dropdown_select--button mt_sm p_relative fs_4 text_ellipsis text_left" data-bila="sb-server-btn">
+      <span data-bila="sb-server-label">主站 SG</span>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" class="dropdown_select--button--icon rotate_90 p_absolute"><path fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="145.067" stroke="currentColor" d="m341.333 170.667 341.334 341.332-341.334 341.335"></path></svg>
+    </button>
+    <div class="bila-dropdown-pop" data-bila="sb-server-pop"></div>
+  </div>
+  <button type="button" class="vui_button mt_sm" data-bila="sb-speedtest">测速</button>
+</div>` : group.id === "block" ? `
 <div class="bila-block-grid">
   <div><p class="b_text text3">标题关键字（每行一个；/正则/flags 形式按正则匹配）</p><textarea class="vui_input text1 mt_sm" data-bila="block-keywords" rows="3" placeholder="每行一个关键字或 /pattern/flags"></textarea></div>
   <div><p class="b_text text3">UP 主名（每行一个；/正则/flags 形式按正则匹配）</p><textarea class="vui_input text1 mt_sm" data-bila="block-upnames" rows="3" placeholder="每行一个 UP 主名或 /pattern/flags"></textarea></div>
@@ -250,8 +360,8 @@ ${groupHtml}`;
   <span class="vui_checkbox--label">${option.label}</span>
 </label>`;
     }
-    row.innerHTML = `<span class="b_text bila-key-label">${entry.key === "hideSidebarKeys" ? "侧栏" : "首页标签"}</span><span class="bila-key-options">${options}</span>`;
-    sec.querySelector('[data-bila-group="page"] .bila-group-content').appendChild(row);
+    row.innerHTML = `<span class="b_text bila-key-label">${entry.ui.label || entry.key}</span><span class="bila-key-options">${options}</span>`;
+    sec.querySelector('[data-bila-group="' + entry.group + '"] .bila-group-content').appendChild(row);
   }
   // Client stylesheet draws checked state via label class, not input:checked
   sec.addEventListener("change", async (event) => {
@@ -417,6 +527,9 @@ function syncEnhanceSection(sec) {
             input.checked = (value || []).indexOf(input.getAttribute(ui.attr)) !== -1;
           });
           break;
+        case "dropdown":
+          syncSbServer(sec);
+          break;
       }
     }
     // Sync checked class to match input state
@@ -481,6 +594,7 @@ function ensureSettings() {
   }
 
   populateFonts(sec);
+  populateSbServers(sec);
 
   const nav = document.querySelector("nav.settings_catalog");
   if (nav && !nav.querySelector(".bila-enhance-nav")) {

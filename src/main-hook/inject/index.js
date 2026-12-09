@@ -9,8 +9,11 @@ require("./live").install();
 require("./share").install();
 require("./styles").applyStyles();
 require("./settings-panel").install();
+const sponsorblock = require("./sponsorblock");
+sponsorblock.install();
 const driver = require("./driver");
 config.onChange(driver.onSettingsChange);
+config.onChange(sponsorblock.onSettingsChange);
 config.state.cfgListening = config.listenCfg();
 driver.install();
 
