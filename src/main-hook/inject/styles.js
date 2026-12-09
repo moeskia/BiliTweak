@@ -30,7 +30,7 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
 nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-enhance-nav)::before{display:none!important}
 .bila-enhance label.vui_checkbox{display:flex;width:fit-content;align-items:flex-start}
 .bila-enhance label.vui_checkbox .vui_checkbox--input{margin-top:4px}
-.bila-enhance textarea.vui_input{display:block;font-family:inherit;font-size:14px;width:100%;box-sizing:border-box;resize:vertical;height:auto!important;min-height:72px;padding:8px 12px;line-height:18px}
+.bila-enhance textarea.vui_input{display:block;font-family:inherit;font-size:14px;width:100%;box-sizing:border-box;resize:none;height:auto!important;min-height:72px;padding:8px 12px;line-height:18px}
 html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-enhance textarea[data-bila="custom-css"]{font-family:Consolas,monospace!important;font-size:12px;min-height:106px}
 .bila-enhance .bila-group-title{font-weight:600;color:var(--text1)}
