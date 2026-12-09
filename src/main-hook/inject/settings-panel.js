@@ -253,7 +253,7 @@ function buildEnhanceSection() {
   let groupHtml = "";
   for (const group of GROUPS) {
     groupHtml += `<div class="mt_md" data-bila-group="${group.id}">
-<p class="b_text text2 bila-group-title">${group.title}：${SAVE_GROUPS.includes(group.id) ? "" : statusHtml(group.id)}</p>
+<p class="b_text text2 bila-group-title">${group.title}：${group.id === "advanced" ? `<span class="bila-group-actions bila-title-actions">${statusHtml(group.id)}<button type="button" class="vui_button" data-bila-save="${group.id}">保存</button></span>` : SAVE_GROUPS.includes(group.id) ? "" : statusHtml(group.id)}</p>
 <div class="bila-group-content mt_sm">${group.id === "basic" ? `<p class="b_text text2">字体选择（支持系统任意字体）：</p>
 <div class="bila-dropdown">
   <button type="button" class="vui_button dropdown_select--button mt_sm p_relative fs_4 text_ellipsis text_left" data-bila="font-btn">
@@ -317,17 +317,13 @@ function buildEnhanceSection() {
   </span>
 </div>` : group.id === "advanced" ? `
 <textarea class="vui_input text1" data-bila="custom-css" rows="8" placeholder="/* 自定义样式，保存后立即生效 */"></textarea>
-<div class="bila-group-actions mt_sm">
-  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink bila-actions-lead">
-    <span class="vui_checkbox--input">
-      <input type="checkbox" class="vui_checkbox--input-original" data-bila="safe-mode">
-      <span class="vui_checkbox--input-box"></span>
-    </span>
-    <span class="vui_checkbox--label">下次启动临时禁用全部增强（仅一次）</span>
-  </label>
-  ${statusHtml(group.id)}
-  <button type="button" class="vui_button" data-bila-save="${group.id}">保存</button>
-</div>` : ""}</div></div>`;
+<label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
+  <span class="vui_checkbox--input">
+    <input type="checkbox" class="vui_checkbox--input-original" data-bila="safe-mode">
+    <span class="vui_checkbox--input-box"></span>
+  </span>
+  <span class="vui_checkbox--label">下次启动临时禁用全部增强（仅一次）</span>
+</label>` : ""}</div></div>`;
   }
 
   sec.innerHTML = `
