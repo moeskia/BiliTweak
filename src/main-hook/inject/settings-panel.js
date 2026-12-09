@@ -420,14 +420,16 @@ ${groupHtml}`;
     });
     cdnPop.appendChild(opt);
   }
-    // Size the CDN dropdown to its longest text (placeholder or option), min 260px.
+    // Size the CDN dropdown to its longest text (placeholder or option), min 260px; the font dropdown above matches it.
     requestAnimationFrame(() => {
       const ctx = document.createElement("canvas").getContext("2d");
       const style = getComputedStyle(cdnInput);
       ctx.font = style.fontSize + " " + style.fontFamily;
       const texts = CDN_HOSTS.map((item) => item.label).concat(cdnInput.placeholder);
-      const width = Math.ceil(Math.max(...texts.map((text) => ctx.measureText(text).width))) + 42;
-      cdnInput.closest(".bila-dropdown").style.width = Math.max(260, width) + "px";
+      const width = Math.max(260, Math.ceil(Math.max(...texts.map((text) => ctx.measureText(text).width))) + 42) + "px";
+      cdnInput.closest(".bila-dropdown").style.width = width;
+      const fontDropdown = sec.querySelector('[data-bila="font-btn"]').closest(".bila-dropdown");
+      fontDropdown.style.width = width;
     });
   const openCdnPop = () => {
     cdnPop.querySelectorAll("[data-bila-cdn-host]").forEach((el) => {
