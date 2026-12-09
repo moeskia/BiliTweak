@@ -50,11 +50,10 @@ html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-enhance .bila-block-grid p{margin:0}
 .bila-enhance .bila-block-grid textarea{min-height:70px;margin-top:5px}
 .bila-enhance .bila-number-row{display:flex;flex-wrap:wrap;gap:10px 16px;font-size:12px}
-.bila-enhance .bila-number-row label{display:flex;align-items:center;gap:8px;margin:0;font-size:12px}
-.bila-enhance .bila-number-row input{width:90px;padding:0 6px}
+.bila-enhance .bila-number-row label{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;flex:1 1 0;min-width:200px}
+.bila-enhance .bila-number-row input{flex:1;min-width:60px;padding:0 6px}
 .bila-enhance .bila-group-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;font-size:14px}
 .bila-enhance .bila-group-actions [data-bila-status]:empty{display:none}
-.bila-enhance .bila-group-actions .bila-actions-lead{margin-right:auto}
 .bila-enhance .bila-group-title:has(.bila-title-actions){display:flex;align-items:center}
 .bila-enhance .bila-title-actions{margin-left:auto}
 .bila-enhance .bila-field>p{margin:0}
