@@ -127,7 +127,7 @@
 | `stamp.bin` | 原 asar 指纹：`uint64 size` + `uint64 FILETIME(UTC)` |
 | `settings.json` | 配置 |
 | `dll.log` | 第 1 层日志：`redirect armed` / `stamp mismatch` |
-| `hook.log` | 第 2 层日志：`document-start injection armed`、`compat: ...`、`update IPC blocked`、`settings changed`、`safe mode: skipped all hooks for this launch` |
+| `hook.log` | 第 2 层日志：`document-start injection armed`、`compat: ...`、`update IPC blocked`、`settings changed`、`safe mode: skipped all hooks for this launch`、退出诊断 `quit: ...` |
 
 ## 不变量与易错点
 

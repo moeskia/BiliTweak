@@ -34,6 +34,7 @@ if (settings.consumeSafeMode()) return;
 settings.logCompat();
 require("./version").install(electron);
 require("./updater").install();
+require("./quit").install(electron);
 require("./ipc").install(electron);
 require("./inject").install(electron);
 

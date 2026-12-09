@@ -80,8 +80,10 @@ function resultTransform(channel) {
 }
 
 function wrapAsyncHandler(channel, listener) {
+  const quit = require("./quit");
   return async function (event, ...args) {
     try {
+      quit.record(channel);
       const hit = interceptCall(channel, args);
       if (hit) return hit.value;
       const result = await listener.apply(this, [event].concat(args));
@@ -105,8 +107,10 @@ function runCaptured(listener, event, args, transform) {
 }
 
 function wrapSyncHandler(channel, listener) {
+  const quit = require("./quit");
   return function (event, ...args) {
     try {
+      quit.record(channel);
       const hit = interceptCall(channel, args);
       if (hit) {
         if (channel === "store/getData" && typeof args[0] === "string" && args[0].startsWith("bilienhance.anonDanmu:")) {
