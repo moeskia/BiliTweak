@@ -253,7 +253,7 @@ function buildEnhanceSection() {
   let groupHtml = "";
   for (const group of GROUPS) {
     groupHtml += `<div class="mt_md" data-bila-group="${group.id}">
-<p class="b_text text2 bila-group-title">${group.title}：${SAVE_GROUPS.includes(group.id) ? "" : statusHtml(group.id)}</p>
+<p class="b_text text2 bila-group-title">${group.title}：${group.id === "advanced" ? `<span class="bila-group-actions bila-title-actions">${statusHtml("block")}<button type="button" class="vui_button" data-bila-save="block">保存</button></span>` : SAVE_GROUPS.includes(group.id) ? "" : statusHtml(group.id)}</p>
 <div class="bila-group-content mt_sm">${group.id === "basic" ? `<p class="b_text text2">字体选择（支持系统任意字体）：</p>
 <div class="bila-dropdown">
   <button type="button" class="vui_button dropdown_select--button mt_sm p_relative fs_4 text_ellipsis text_left" data-bila="font-btn">
@@ -306,15 +306,9 @@ function buildEnhanceSection() {
   <div><p class="b_text text3">UP 主 mid（每行一个数字）</p><textarea class="vui_input text1 mt_sm" data-bila="block-mids" rows="3" placeholder="每行一个 mid"></textarea></div>
 </div>
 <div class="bila-number-row mt_sm">
-  <span class="bila-number-fields">
   <label class="b_text text3">最短时长（秒，0 关闭）：<input type="text" class="vui_input text1" data-bila="min-duration" placeholder="0"></label>
   <label class="b_text text3">最低播放量（0 关闭）：<input type="text" class="vui_input text1" data-bila="min-views" placeholder="0"></label>
   <label class="b_text text3">最长发布天数（0 关闭）：<input type="text" class="vui_input text1" data-bila="max-age-days" placeholder="0"></label>
-  </span>
-  <span class="bila-group-actions bila-actions-end">
-    ${statusHtml(group.id)}
-    <button type="button" class="vui_button" data-bila-save="${group.id}">保存</button>
-  </span>
 </div>` : group.id === "advanced" ? `
 <textarea class="vui_input text1" data-bila="custom-css" rows="8" placeholder="/* 自定义样式，保存后立即生效 */"></textarea>
 <div class="bila-group-actions mt_sm">
