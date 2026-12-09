@@ -138,14 +138,8 @@ async function run() {
     assert.ok(await ev("window.__BILI_TWEAK__"), "injection marker missing");
   });
 
-  await check("settings.compat", async () => {
-    const c = (await getData()).compat;
-    assert(c && typeof c.app === "string" && typeof c.electron === "string" && typeof c.verified === "boolean",
-      `invalid compat: ${concise(c)}`);
-  });
-
   for (const [key, oldValue] of Object.entries(originalSettings)) {
-    if (["compat", "systemFont", "safeModeOnce"].includes(key)) continue;
+    if (["systemFont", "safeModeOnce"].includes(key)) continue;
     const name = `settings.roundtrip.${key}`;
     await check(name, async () => {
       const value = sampleValue(key, oldValue);
@@ -155,7 +149,7 @@ async function run() {
         const now = await getData();
         assert.deepStrictEqual(now[key], value, "stored value differs");
         for (const other of Object.keys(originalSettings)) {
-          if (other !== key && other !== "compat") {
+          if (other !== key) {
             assert.deepStrictEqual(now[other], originalSettings[other], `cross-key change: ${other}`);
           }
         }
@@ -430,13 +424,11 @@ async function run() {
     if (main && originalSettings) {
       try {
         const snapshot = { ...originalSettings };
-        delete snapshot.compat;
         Object.assign(snapshot, originalSnapshot);
         await setData(snapshot);
         await navigate("#/page/home/recommends");
         const restored = await getData();
         const actual = { ...restored };
-        delete actual.compat;
         const expected = { ...snapshot };
         delete expected.systemFont; // publicCfg intentionally omits systemFont
         delete actual.systemFont;

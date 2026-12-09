@@ -7,13 +7,12 @@ const { ROOT, CFG_FILE, log } = require("./log");
 
 let app;
 let webContents;
-const compat = { app: "", electron: "", verified: false };
 
 const { SETTINGS, defaults, normalize } = require("../shared/settings-schema");
 
 const cfg = Object.assign({}, defaults());
 
-function init(electron, VERIFIED) {
+function init(electron) {
   app = electron.app;
   webContents = electron.webContents;
   try {
@@ -23,14 +22,6 @@ function init(electron, VERIFIED) {
       if (value !== undefined) cfg[entry.key] = value;
     }
   } catch (e) {}
-
-  const realAppVersion = app.getVersion();
-  const electronVersion = process.versions.electron || "";
-  Object.assign(compat, {
-    app: realAppVersion,
-    electron: electronVersion,
-    verified: VERIFIED.app.indexOf(realAppVersion) !== -1 && VERIFIED.electron.indexOf(electronVersion) !== -1,
-  });
 }
 
 // Safe mode: consume the one-shot flag and exit before any patching.
@@ -54,10 +45,6 @@ function saveCfg() {
   }
 }
 
-function logCompat() {
-  log("compat: app=" + compat.app + " electron=" + compat.electron + " verified=" + compat.verified);
-}
-
 function publicCfg() {
   const out = {};
   for (const entry of SETTINGS) {
@@ -65,7 +52,6 @@ function publicCfg() {
     const value = cfg[entry.key];
     out[entry.key] = Array.isArray(value) ? value.slice() : value;
   }
-  out.compat = { app: compat.app, electron: compat.electron, verified: compat.verified };
   return out;
 }
 
@@ -108,4 +94,4 @@ function applySettingsPayload(value) {
   return true;
 }
 
-module.exports = { cfg, compat, init, consumeSafeMode, saveCfg, logCompat, publicCfg, broadcast, onChange, applySettingsPayload };
+module.exports = { cfg, init, consumeSafeMode, saveCfg, publicCfg, broadcast, onChange, applySettingsPayload };

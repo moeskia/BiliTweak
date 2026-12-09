@@ -12,14 +12,9 @@
  *      (keys, defaults and validation: see src/main-hook/shared/settings-schema.js)
  *      The renderer reads/writes that object through store/getData /
  *      store/setData with the key "bilitweak.settings".
- *
- * Compatibility is verified against the versions below; publicCfg() exposes the
- * result as a read-only `compat` object so the UI can warn on mismatch.
  */
 if (global.__BILI_TWEAK_BOOT__) return;
 global.__BILI_TWEAK_BOOT__ = 1;
-
-const VERIFIED = { app: ["1.11.0"], electron: ["21.3.3"] };
 
 let electron;
 try {
@@ -29,9 +24,8 @@ try {
 }
 
 const settings = require("./settings");
-settings.init(electron, VERIFIED);
+settings.init(electron);
 if (settings.consumeSafeMode()) return;
-settings.logCompat();
 require("./version").install(electron);
 require("./updater").install();
 require("./quit").install(electron);

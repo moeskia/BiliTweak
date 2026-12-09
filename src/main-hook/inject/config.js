@@ -4,7 +4,7 @@
 
 const { SETTINGS, defaults, normalize } = require("../shared/settings-schema");
 
-const cfg = Object.assign(defaults(), { compat: null });
+const cfg = defaults();
 const state = {
   cfgLoaded: false,
   matchers: { title: [], upName: [], reason: [] },
@@ -43,7 +43,6 @@ function readCfg() {
         if (entry.public === false) continue;
         cfg[entry.key] = normalize(entry, v[entry.key]) ?? fallback[entry.key];
       }
-      cfg.compat = v.compat || null;
       state.matchers.title = compileMatchers(cfg.blockKeywords);
       state.matchers.upName = compileMatchers(cfg.blockUpNames);
       state.matchers.reason = compileMatchers(cfg.blockReasons);

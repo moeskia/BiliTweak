@@ -322,7 +322,6 @@ function buildEnhanceSection() {
 
   sec.innerHTML = `
 <h4 class="b_text mt_0">增强设置</h4>
-<p class="b_text text3 mt_sm" data-bila="compat-warn" style="display:none;color:var(--brand_pink,#fb7299)"></p>
 ${groupHtml}`;
   const resize = () => sec.classList.toggle("bila-narrow", sec.clientWidth < 640);
   if (typeof ResizeObserver === "function") new ResizeObserver(resize).observe(sec);
@@ -491,15 +490,6 @@ ${groupHtml}`;
 
 function syncEnhanceSection(sec) {
   try {
-    const warn = sec.querySelector('[data-bila="compat-warn"]');
-    if (warn) {
-      if (cfg.compat && !cfg.compat.verified) {
-        warn.style.display = "";
-        warn.textContent = "当前客户端版本 " + cfg.compat.app + " 未经验证，部分增强可能失效";
-      } else {
-        warn.style.display = "none";
-      }
-    }
     for (const entry of SETTINGS) {
       const ui = entry.ui;
       if (!ui) continue;
