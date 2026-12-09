@@ -32,8 +32,11 @@ nav.settings_catalog.bila-ours-active .settings_catalog--item.active:not(.bila-e
 .bila-enhance label.vui_checkbox .vui_checkbox--input{margin-top:4px}
 .bila-enhance textarea.vui_input{display:block;font-family:inherit;font-size:14px;width:100%;box-sizing:border-box;resize:vertical;height:auto!important;min-height:72px;padding:8px 12px;line-height:18px}
 html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
-.bila-enhance textarea[data-bila="custom-css"]{font-family:Consolas,monospace!important;font-size:12px;min-height:160px}
-.bila-enhance .bila-group-title .b_text{font-weight:400}
+.bila-enhance textarea[data-bila="custom-css"]{font-family:Consolas,monospace!important;font-size:12px;min-height:106px}
+.bila-enhance .bila-group-title{font-weight:600;color:var(--text1)}
+.bila-enhance .bila-group-title .b_text,.bila-enhance .bila-group-title .bila-hint{font-weight:400}
+.bila-enhance .bila-group-title .bila-hint{margin-left:8px}
+.bila-enhance .bila-sb-off .bila-key-row{opacity:.45}
 .bila-enhance .bila-group-title [data-bila-status]:empty{display:none}
 .bila-enhance .bila-group-content{font-size:0;display:flow-root}
 .bila-enhance [data-bila-group]+[data-bila-group]{border-top:1px solid var(--line_light);padding-top:15px}
@@ -49,8 +52,8 @@ html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-enhance .bila-block-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px}
 .bila-enhance .bila-block-grid p{margin:0}
 .bila-enhance .bila-block-grid textarea{min-height:70px;margin-top:5px}
-.bila-enhance .bila-number-row{display:flex;flex-wrap:wrap;gap:10px 16px;font-size:12px}
-.bila-enhance .bila-number-row label{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;flex:1 1 0;min-width:200px}
+.bila-enhance .bila-number-row{display:flex;flex-wrap:wrap;gap:10px 16px;font-size:14px}
+.bila-enhance .bila-number-row label{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;flex:1 1 0;min-width:200px}
 .bila-enhance .bila-number-row input{flex:1;min-width:60px;padding:0 6px}
 .bila-enhance .bila-group-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;font-size:14px}
 .bila-enhance .bila-group-actions [data-bila-status]:empty{display:none}
