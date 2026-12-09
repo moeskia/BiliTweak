@@ -10,6 +10,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+trap { Write-Host $_ -ForegroundColor Red; pause; exit 1 }
 if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA "BiliTweak" }
 
 $id = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -60,3 +61,4 @@ foreach ($dir in @($DataDir, (Join-Path $env:LOCALAPPDATA "BiliEnhance"))) {
   }
 }
 Write-Host "[uninstall] done; the client now uses its original app.asar"
+pause

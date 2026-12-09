@@ -24,6 +24,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+trap { Write-Host $_ -ForegroundColor Red; pause; exit 1 }
 $root = $PSScriptRoot
 
 if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA "BiliTweak" }
@@ -123,3 +124,4 @@ Write-Host "  patched asar: $patch"
 Write-Host "  stamp       : $(Join-Path $DataDir 'stamp.bin')"
 Write-Host "  logs        : $(Join-Path $DataDir 'dll.log'), $(Join-Path $DataDir 'hook.log')"
 Write-Host "Start the client normally; homepage ad slots are filtered at document start."
+pause
