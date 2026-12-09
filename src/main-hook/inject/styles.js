@@ -53,8 +53,7 @@ html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-enhance .bila-number-row input{width:72px;padding:0 6px}
 .bila-enhance .bila-group-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;font-size:14px}
 .bila-enhance .bila-group-actions [data-bila-status]:empty{display:none}
-.bila-enhance .bila-group-title:has(.bila-title-actions){display:flex;align-items:center}
-.bila-enhance .bila-title-actions{margin-left:auto}
+.bila-enhance .bila-group-actions .bila-actions-lead{margin-right:auto}
 .bila-enhance .bila-number-row{flex-wrap:nowrap;align-items:flex-start}
 .bila-enhance .bila-number-fields{display:flex;flex-wrap:wrap;gap:10px 12px;flex:1;min-width:0}
 .bila-enhance .bila-number-row .bila-actions-end{margin-left:auto;flex:none}
