@@ -1,192 +1,37 @@
 # BiliTweak
 
-通过 `version.dll` 代理注入，增强哔哩哔哩 Windows PC 客户端：去广告、调整侧栏、字体替换、禁止更新、伪装版本号、推荐流屏蔽、空降助手（跳过 BilibiliSponsorBlock 片段）、自定义 CSS。不修改客户端安装目录下的任何原始文件（只新增一个 `version.dll`）。
+增强哔哩哔哩 Windows PC 客户端：去广告、调整侧栏、字体替换、禁止更新、伪装版本号、推荐流屏蔽、空降助手（跳过 BilibiliSponsorBlock 片段）、自定义 CSS。
 
-- 目标：哔哩哔哩 PC 客户端 v1.11.0，Electron 21.3.3，x64，默认安装于 `C:\Program Files\bilibili`
-- 兼容性白名单：[index.js](src/main-hook/boot/index.js) 中的 `VERIFIED`；版本不符时 UI 显示警告，但仍会运行
+工作方式是在客户端目录放一个 `version.dll`，运行时加载补丁，不修改客户端的任何原始文件。
 
-## 架构
+## 环境要求
 
-三层，每层只依赖上一层的产物：
+- 哔哩哔哩 PC 客户端 v1.21.0（x64）
+- PowerShell 7（`pwsh`）
+- Node.js（安装时用它按本机客户端生成补丁；未安装时使用仓库自带的预构建补丁，仅适用于相同版本的客户端）
 
-```text
-[1] version.dll（原生，安装目录）
-     转发系统 version.dll 导出；hook CreateFileW/CreateFile2
-     把 resources\app.asar 重定向到 %LOCALAPPDATA%\BiliTweak\app.patch.asar
-        │
-        ▼
-[2] tweak-boot.js（Electron main 进程，位于补丁 asar 内）
-     - 通过 CDP 的 Page.addScriptToEvaluateOnNewDocument 给每个 webContents 注入 [3]
-     - 包装 ipcMain.handle / ipcMain.on，拦截或改写指定 IPC 通道
-     - 持有并持久化 settings.json，修改后广播给页面
-        │
-        ▼
-[3] tweak-inject.js（页面，文档开始时执行）
-     - 包装 fetch/XHR：在 JSON 层剔除广告、按规则屏蔽、拦截埋点
-     - 注入 CSS、修改 DOM（侧栏、播放器浮层）
-     - 在设置页构建「增强设置」面板，通过 IPC 读写配置
-```
-
-架构图中的 `tweak-boot.js` / `tweak-inject.js` 是 asar 内的运行时文件名；boot 与 inject 源码分别是 `src/main-hook/boot/` 和 `src/main-hook/inject/` 下的 CommonJS 模块，均由 `tools/build-hooks.js` 生成。
-
-不能只改 `app.asar` 的原因：主窗口加载的是远程页面 `https://bilipc.bilibili.com/index.html`（客户端把它映射到本地服务）。本地 `render/biliapp.html` 只是外壳，所以页面逻辑必须在运行时注入。
-
-## 代码地图
-
-| 路径 | 层 | 职责 |
-| --- | --- | --- |
-| [src/dll/version_proxy.cpp](src/dll/version_proxy.cpp) | 1 | 导出转发、IAT hook、指纹校验、写 `dll.log` |
-| [src/dll/version.def](src/dll/version.def) | 1 | 17 个导出别名（避免与 `winver.h` 原型冲突） |
-| [src/main-hook/boot/](src/main-hook/boot/) | 2 | 主进程模块：`index.js`（启动顺序）、`log.js`、`settings.js`、`fonts.js`、`version.js`、`updater.js`、`ipc.js`、`inject.js` |
-| [src/main-hook/inject/](src/main-hook/inject/) | 3 | 页面模块：`index.js`（初始化顺序）、`config.js`、`feed.js`、`comments.js`、`api.js`、`live.js`、`hooks.js`、`share.js`、`styles.js`、`page.js`、`sponsorblock.js`、`settings-panel.js`、`driver.js` |
-| [src/main-hook/shared/](src/main-hook/shared/) | 共享 | 纯 JS 共享模块：`settings-schema.js` 统一配置默认值、校验、对外可见性与面板控件描述 |
-| [tools/build-hooks.js](tools/build-hooks.js) | 构建 | CommonJS 小打包器 + 语法检查 |
-| [tools/asar-patch.js](tools/asar-patch.js) | 构建 | 读取原 asar，加入两个 hook 文件，在入口前插入 `require`，生成补丁 asar 与 `stamp.bin` |
-| [tools/cdp*.js](tools/) | 调试 | 连接 `--remote-debugging-port=9333`：执行 JS、截图、抓异常、导出脚本、注入文件 |
-| [test/verapi_test.cpp](test/verapi_test.cpp) | 测试 | 验证 version.dll 导出转发 |
-| [build.ps1](build.ps1) / [install.ps1](install.ps1) / [uninstall.ps1](uninstall.ps1) | 部署 | 编译、安装（自动 UAC 提权）、卸载 |
-
-### tweak-boot.js 关键函数
-
-- `settings.js` / `ipc.js`：`cfg` / `publicCfg()` / `applySettingsPayload()` / `saveCfg()`：配置的默认值、对外视图、校验写入、持久化
-- `ipc.js`：`interceptCall(channel, args)`：不调用原监听器、直接返回结果的通道
-- `ipc.js`：`resultTransform(channel)`：调用原监听器后改写返回值的通道
-- `ipc.js`：`wrapAsyncHandler` / `wrapSyncHandler`：分别包装 `ipcMain.handle` 和 `ipcMain.on`
-- `version.js`：`applyUpdaterVersion()`：同步 electron-updater 的 `currentVersion`
-- `fonts.js`：`systemFonts()` / `augmentFonts()` / `isSysFont()`：字体枚举与虚拟字体条目
-- `inject.js`：`ensure(wc)` / `evalNow(wc)`：对 webContents 注册文档开始注入，并对已加载的页面立即执行一次
-
-### tweak-inject.js 关键函数
-
-- `config.js`：`readCfg()`：通过 `biliBridgePc.callNativeSync("store/getData", ...)` 同步拉取配置；`onChange()` 注册配置变更回调
-- `api.js` / `feed.js` / `comments.js`：接口过滤：`isApiUrl` → `rewrite` → `scrubFeed`（`isAdItem` / `isBlocked` / `isLivePgcItem`）、`scrubComments`
-- `api.js`：埋点：`isTelemetryUrl`
-- `live.js` / `hooks.js`：隐身直播的 WebSocket 认证改写；fetch / XHR / sendBeacon 包装
-- `styles.js` / `page.js`：页面：`applyStyles()`（各开关对应的 CSS 与 customCss）、`sweepAds()`、`fixSidebar()`、`applyVersion()`
-- `page.js`：字体：`applyConfiguredFont()`、`applyFontVar()`
-- `settings-panel.js`：设置面板：`ensureSettings()` → `buildEnhanceSection()` / `syncEnhanceSection()`、`removeNativeFontBlock()`、`enforceSettingsActive()`
-- `driver.js`：主循环：`start()` → `schedule()` → `tick()`
-
-## 契约
-
-### 配置
-
-文件为 `%LOCALAPPDATA%\BiliTweak\settings.json`。以下是默认值；读取时类型不符的键会被忽略：
-默认值与校验规则以 src/main-hook/shared/settings-schema.js 为准
-
-```jsonc
-{
-  "disableUpdate": false,       // 拦截更新 IPC 与 electron-updater
-  "fakeVersion": "",            // 非空时伪装版本号
-  "cdnHost": "",                // 在线视频 CDN 主机，留空使用默认线路
-  "systemFont": null,           // 选中的 sysfont_* 字体对象
-  "filterFeedAds": true,        // 接口层剔除推荐流硬广 / 运营位
-  "filterPromotedVideos": true, // 推荐流隐藏带稿件的商业推广视频
-  "hidePageAds": true,          // CSS 隐藏页面广告位
-  "hideGameEntry": true,        // 移除侧栏「游戏」，头像上移
-  "hideLivePgcCards": false,    // 推荐流过滤直播/番剧/课程卡片
-  "hidePlayerOverlays": true,   // 隐藏片尾推荐/充电/关注浮层
-  "hideCommentAds": true,       // 评论区剔除商品推广（JSON 层）
-  "cleanShareLinks": true,      // 复制分享链接时去除跟踪参数
-  "showAvId": true,             // 播放页显示 AV 号，点击复制
-  "blockTelemetry": false,      // 拦截 fetch/XHR/sendBeacon 埋点
-  "stealthLive": false,         // 隐身进入直播间，弹幕以游客身份连接
-  "sponsorBlock": true,         // 空降助手：自动跳过 BilibiliSponsorBlock 片段
-  "sbCategories": ["sponsor", "selfpromo", "exclusive_access", "interaction", "intro", "outro", "preview", "filler", "music_offtopic"], // 勾选的类别执行 skip/mute
-  "sbServer": "",               // BilibiliSponsorBlock 数据服务器，留空使用 https://bsb.prts.cc
-  "blockKeywords": [],          // 标题关键字，"/re/flags" 形式为正则；≤500 条，每条 ≤100 字符
-  "blockUpNames": [],           // UP 主名匹配规则，格式同 blockKeywords
-  "blockReasons": [],           // 推荐理由匹配规则，格式同 blockKeywords
-  "blockMids": [],              // UP 主 mid（正整数），≤2000 个
-  "hideSidebarKeys": [],        // 隐藏侧栏单项，可选：selected/dynamic/mine/upload/message/theme
-  "hideHomeTabs": [],           // 隐藏首页顶部标签，可选：live/hot/bangumi/cinema
-  "minDuration": 0,             // 推荐流最短时长（秒）
-  "minViews": 0,                // 推荐流最低播放量（0 关闭，未知播放量保留）
-  "maxAgeDays": 0,              // 推荐流最长发布天数（0 关闭，未知发布时间保留）
-  "customCss": "",              // ≤64KB，注入所有页面
-  "safeModeOnce": false         // 下次启动跳过全部 hook，随后自动复位
-}
-```
-
-### IPC 通道（由 boot 拦截）
-
-| 通道 | 行为 |
-| --- | --- |
-| `store/getData("bilitweak.settings")` | 返回 `publicCfg()`，附带只读的 `compat: {app, electron, verified}` |
-| `store/setData("bilitweak.settings", partial)` | 合并写入，未传的键保持不变，然后广播 `bilitweak/settingsChange` |
-| `system/getFontsInfo` | 在原列表后追加系统字体族（`dataFont = "sysfont_" + UTF-8 hex`） |
-| `config/getSystemFont` / `config/setSystemFont` | `sysfont_*` 由 hook 处理，并广播 `config/systemFontChange`；其他字体交还原逻辑 |
-| `app/version` / `app/getAppInfo` | 设置了 `fakeVersion` 时改写 `version` / `install_version` |
-| `update/checkForUpdate` / `update/updatePatchNow` / `update/downloadUpdate` / `update/quitAndInstall` / `update/updatePatchLater` | 开启 `disableUpdate` 时直接返回 `true` |
-| `config/getIsAutoUpdate` / `config/setIsAutoUpdate` / `config/setIsForceUpdate` | 开启 `disableUpdate` 时依次返回 `false` / `true` / `true`，不执行原逻辑，客户端无法重新开启自动更新 |
-
-页面通过 `html[data-font]` 和 CSS 变量 `--bila-sysfont` 应用字体。
-
-### 运行时文件（`%LOCALAPPDATA%\BiliTweak\`）
-
-| 文件 | 说明 |
-| --- | --- |
-| `app.patch.asar` | 补丁 asar |
-| `stamp.bin` | 原 asar 指纹：`uint64 size` + `uint64 FILETIME(UTC)` |
-| `settings.json` | 配置 |
-| `dll.log` | 第 1 层日志：`redirect armed` / `stamp mismatch` |
-| `hook.log` | 第 2 层日志：`document-start injection armed`、`compat: ...`、`update IPC blocked`、`settings changed`、`safe mode: skipped all hooks for this launch`、退出诊断 `quit: ...` |
-
-## 不变量与易错点
-
-- **模块构建**：boot 与 inject 均使用 CommonJS 模块，由小打包器封装，模块副作用只由各自的 `index.js` 按顺序初始化；模块之间不得有循环依赖。inject 的共享可变值放在 `config.js` 的 `state` 对象中，配置变更通过 `onChange()` 通知。运行 `node tools/build-hooks.js` 进行语法检查。
-- **原 asar 只读**：第 1 层只重定向，不写入原文件。客户端更新替换 asar 后指纹不再匹配，DLL 自动停止重定向，客户端以原版运行，重新执行 `install.ps1` 即可恢复。
-- **DLL 自识别**：DLL 内嵌 ASCII 标记 `BiliTweak/version.dll`。安装时会把非本工具的 `version.dll` 备份为 `.bak`，卸载时只恢复这种备份。
-- **重定向范围**：只匹配 `<exe目录>\resources\app.asar`。补丁文件打不开时回退到原文件。Worker 线程每 4 秒给后来加载的 DLL 补 IAT。
-- **同步 IPC**：`ipcMain.on` 对应 `sendSync`，必须在监听器设置 `event.returnValue` 时同步完成改写（`wrapSyncHandler` 用 Proxy 的 set 陷阱实现），否则会丢失回复或死锁。
-- **伪装版本**：需要同时覆盖 `app.getVersion()`，并把 updater 的 `currentVersion` 设为**字符串**（传 SemVer 对象会报 `Invalid version. Must be a string`）。不合法的 semver 只用于界面显示，不参与更新比较。
-- **字体枚举**：优先用 PowerShell 的 `System.Drawing.Text.InstalledFontCollection` 枚举字体族，失败才回退注册表。注册表值名含 `Arial Bold` 这类样式变体，不能直接作为 `font-family` 使用。
-- **设置导航高亮**：「增强设置」不在 Vue 的 catalog 列表中，因此按滚动位置自行判断当前区块，并通过 `nav.settings_catalog.bila-ours-active` 抑制原生高亮。
-- **asar 重建**：重算 offset（4 字节对齐），保留 `unpacked` / `executable` 标记，丢弃 `integrity`（该客户端版本未启用完整性校验）。
-- **广告判定只看字段**（`goto`、`card_goto`、`card_type`、`is_ad`、`business_info`、`business_mark`），不按标题判定，以免误伤正常视频；其中带 `business_info.archive.aid` 的广告项属于商业推广视频，由 `filterPromotedVideos` 独立控制，其他广告仍由 `filterFeedAds` 控制。
-- **已知无害日志**：`addScriptToEvaluateOnNewDocument failed: target closed`，来自一闪而过的 splash 窗口。
-
-## 扩展方法
-
-- **新增配置项**：在 `src/main-hook/shared/settings-schema.js` 中添加一项，填写 `type`、`def`、`label` 与 `ui`。`ui: "toggle"` 的配置项会自动出现在面板；其他 `ui` 类型还需在 `settings-panel.js` 中放置对应控件的 markup。然后在实际使用该配置的功能模块中实现功能。
-- **覆盖新的广告接口**：`isApiUrl` 加 URL，`isAdItem` 或专用的 scrub 函数加字段规则。
-- **覆盖新的广告位**：在 `applyStyles()` 对应开关的 CSS 中加选择器。
-- **拦截新的 IPC**：不需要原结果的放进 `interceptCall`，需要改写原结果的放进 `resultTransform`。
-- **适配新客户端版本**：先验证功能，再更新 `VERIFIED`。侧栏结构变化时修改 `fixSidebar()` 中的 `data-fold-key`。
-
-## 构建 / 安装 / 验证
-
-依赖 x64 MinGW g++（自动查找 `D:\DevTools\msys64\mingw64\bin\g++.exe` 或 PATH，也可用 `-Gpp` 指定）和 Node.js。
+## 安装
 
 ```powershell
-node tools/build-hooks.js                       # 构建 hook 并语法检查
-node tools/cdp-selftest.js                      # 黑盒回归（需要客户端开放 CDP 9333）
-pwsh -File build.ps1                                  # 编译 dist\version.dll
-pwsh -File build.ps1 -Asar "<安装目录>\resources\app.asar"   # 同时重建 dist\app.patch.asar
-pwsh -File install.ps1 [-InstallDir <dir>] [-DataDir <dir>]
-pwsh -File uninstall.ps1 [-InstallDir <dir>] [-DataDir <dir>]
+pwsh -File install.ps1    # 会自动请求管理员权限并关闭客户端
 ```
 
-- `install.ps1` 会用 Node 从**当前安装的** asar 重新生成补丁；`dist\app.patch.asar` 只是离线回退。
-- 提权后若变成另一个管理员账户，`%LOCALAPPDATA%` 会指向那个账户，此时需要显式传入 `-DataDir`。
-- 从改名前的 BiliEnhance 升级：重新执行 `install.ps1`。若 `%LOCALAPPDATA%\BiliTweak` 不存在，会把旧的 `%LOCALAPPDATA%\BiliEnhance` 整体移过来（设置保留）；旧版 `version.dll` 会被识别为本工具并直接覆盖，不会备份成 `.bak`。`uninstall.ps1` 会同时清理新旧两个目录。
+客户端不在默认目录 `C:\Program Files\bilibili` 时，加上 `-InstallDir "<安装目录>"`。
 
-验证方法：给客户端加启动参数 `--remote-debugging-port=9333`（正常启动不开放端口），然后执行：
+安装后正常启动客户端，在「设置」页「个人信息」下方的「增强设置」中调整各项功能。
+
+## 客户端更新后
+
+客户端更新会替换原文件，BiliTweak 检测到后自动停用，客户端以原版运行。重新执行 `pwsh -File install.ps1` 即可恢复。
+
+## 卸载
 
 ```powershell
-node tools/cdp-eval.js "JSON.stringify({v2:!!window.__BILI_TWEAK__,font:document.documentElement.getAttribute('data-font')})"
-node tools/cdp-screenshot.js docs/out.png
+pwsh -File uninstall.ps1
 ```
 
-预期结果：首页无广告卡、无空白占位，侧栏没有「游戏」；播放页 `.ad-area` 为 `display:none`；设置页「个人信息」下方出现「增强设置」；`dll.log` 含 `redirect armed`。参考截图见 [docs/](docs/)。
+## 出问题时
 
-## 已知范围
-
-- 已覆盖：首页推荐流、首页运营位、播放页右栏、播放器浮层、评论区推广（JSON 层）。
-- 未覆盖：直播页、动态页的推广位。
-- 未实测：评论区推广的数据形状（未登录时评论组件不发请求）；推荐流中直播/番剧卡片的形状（该版本 feed 中未观察到）。
-- 评论区是 Shadow DOM（`<bili-comments>`），普通 CSS 无法穿透，只能在 JSON 层过滤。
-- `cdnHost` 仅改写在线播放请求的 playurl JSON（UGC、番剧 `pgc/player/web(/v2)`、`pgc/player/api`、课程 `pugv`、`ogv/player/playview`；DASH 与 `durl`），保留原地址作备用线路；下载功能不在覆盖范围内。番剧与课程接口只做了字段级适配，未经实测。
-- `blockTelemetry` 只拦截 fetch/XHR/sendBeacon 发往 `data.bilibili.com/v2/log/` 与 `polaris_web_conf/` 的请求，不拦截 `<script>` 加载的 SDK，也不拦截观看历史心跳 `/x/click-interface/web/heartbeat`。
-- `stealthLive` 仅作用于直播窗口，拦截 `roomEntryAction` 与 `x25Kn/X` 并匿名连接弹幕；不拦截 `x25Kn/E` 和 `getInfoByUser` 入场效果，发送弹幕或礼物仍会暴露身份。
-- 该客户端版本没有开屏广告和热搜接口，所以没有对应功能。
+- 在「增强设置」的高级分组中勾选「下次启动临时禁用全部增强（仅一次）」，下次启动会跳过全部修改，之后自动复位。
+- 配置与日志位于 `%LOCALAPPDATA%\BiliTweak\`：`settings.json`、`dll.log`、`hook.log`。
+- 若提权后切换成了另一个管理员账户，安装和卸载时需加 `-DataDir "<原账户的 %LOCALAPPDATA%>\BiliTweak"`。
