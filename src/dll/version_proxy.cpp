@@ -1,7 +1,7 @@
 // version.dll proxy for 哔哩哔哩 PC client (Electron 21 / Chromium 106).
 //
 // Purpose: make the application load a locally rebuilt app.asar (with the
-// BiliEnhance main-process hook) without modifying anything inside Program Files.
+// BiliTweak main-process hook) without modifying anything inside Program Files.
 //
 // Build (x64, MinGW):
 //   g++ -O2 -shared -static-libgcc -static-libstdc++ -o version.dll version_proxy.cpp version.def
@@ -9,9 +9,9 @@
 // Mechanics:
 //   * all 17 version.dll exports are forwarded to %SystemRoot%\System32\version.dll
 //   * CreateFileW / CreateFile2 in the main module (and app-local DLLs) are IAT-hooked
-//   * %LOCALAPPDATA%\BiliEnhance\stamp.bin holds {uint64 size, uint64 FILETIME} of the
+//   * %LOCALAPPDATA%\BiliTweak\stamp.bin holds {uint64 size, uint64 FILETIME} of the
 //     installed resources\app.asar. When it matches, opens of app.asar are redirected to
-//     %LOCALAPPDATA%\BiliEnhance\app.patch.asar.
+//     %LOCALAPPDATA%\BiliTweak\app.patch.asar.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <tlhelp32.h>
@@ -22,8 +22,8 @@
 // ---------------------------------------------------------------- version.dll exports
 
 // marker used by install.ps1 / uninstall.ps1 to recognise this DLL
-extern "C" __attribute__((used)) const char kBiliEnhanceMarker[] =
-    "BiliEnhance/version.dll:do-not-restore";
+extern "C" __attribute__((used)) const char kBiliTweakMarker[] =
+    "BiliTweak/version.dll:do-not-restore";
 
 static HMODULE g_sysVersion;
 static INIT_ONCE g_sysOnce = INIT_ONCE_STATIC_INIT;
@@ -114,7 +114,7 @@ static void BuildPaths() {
         DWORD tn = GetEnvironmentVariableW(L"TEMP", lad, MAX_PATH);
         if (tn == 0 || tn >= MAX_PATH) return;
     }
-    swprintf(g_dataDir, MAX_PATH * 2, L"%ls\\BiliEnhance", lad);
+    swprintf(g_dataDir, MAX_PATH * 2, L"%ls\\BiliTweak", lad);
     swprintf(g_patchAsar, MAX_PATH * 2, L"%ls\\app.patch.asar", g_dataDir);
     swprintf(g_stampPath, MAX_PATH * 2, L"%ls\\stamp.bin", g_dataDir);
     swprintf(g_logPath, MAX_PATH * 2, L"%ls\\dll.log", g_dataDir);

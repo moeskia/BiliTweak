@@ -1,4 +1,4 @@
-# BiliEnhance
+# BiliTweak
 
 通过 `version.dll` 代理注入，增强哔哩哔哩 Windows PC 客户端：去广告、调整侧栏、字体替换、禁止更新、伪装版本号、推荐流屏蔽、空降助手（跳过 BilibiliSponsorBlock 片段）、自定义 CSS。不修改客户端安装目录下的任何原始文件（只新增一个 `version.dll`）。
 
@@ -12,22 +12,22 @@
 ```text
 [1] version.dll（原生，安装目录）
      转发系统 version.dll 导出；hook CreateFileW/CreateFile2
-     把 resources\app.asar 重定向到 %LOCALAPPDATA%\BiliEnhance\app.patch.asar
+     把 resources\app.asar 重定向到 %LOCALAPPDATA%\BiliTweak\app.patch.asar
         │
         ▼
-[2] enhance-boot.js（Electron main 进程，位于补丁 asar 内）
+[2] tweak-boot.js（Electron main 进程，位于补丁 asar 内）
      - 通过 CDP 的 Page.addScriptToEvaluateOnNewDocument 给每个 webContents 注入 [3]
      - 包装 ipcMain.handle / ipcMain.on，拦截或改写指定 IPC 通道
      - 持有并持久化 settings.json，修改后广播给页面
         │
         ▼
-[3] enhance-inject.js（页面，文档开始时执行）
+[3] tweak-inject.js（页面，文档开始时执行）
      - 包装 fetch/XHR：在 JSON 层剔除广告、按规则屏蔽、拦截埋点
      - 注入 CSS、修改 DOM（侧栏、播放器浮层）
      - 在设置页构建「增强设置」面板，通过 IPC 读写配置
 ```
 
-架构图中的 `enhance-boot.js` / `enhance-inject.js` 是 asar 内的运行时文件名；boot 与 inject 源码分别是 `src/main-hook/boot/` 和 `src/main-hook/inject/` 下的 CommonJS 模块，均由 `tools/build-hooks.js` 生成。
+架构图中的 `tweak-boot.js` / `tweak-inject.js` 是 asar 内的运行时文件名；boot 与 inject 源码分别是 `src/main-hook/boot/` 和 `src/main-hook/inject/` 下的 CommonJS 模块，均由 `tools/build-hooks.js` 生成。
 
 不能只改 `app.asar` 的原因：主窗口加载的是远程页面 `https://bilipc.bilibili.com/index.html`（客户端把它映射到本地服务）。本地 `render/biliapp.html` 只是外壳，所以页面逻辑必须在运行时注入。
 
@@ -46,7 +46,7 @@
 | [test/verapi_test.cpp](test/verapi_test.cpp) | 测试 | 验证 version.dll 导出转发 |
 | [build.ps1](build.ps1) / [install.ps1](install.ps1) / [uninstall.ps1](uninstall.ps1) | 部署 | 编译、安装（自动 UAC 提权）、卸载 |
 
-### enhance-boot.js 关键函数
+### tweak-boot.js 关键函数
 
 - `settings.js` / `ipc.js`：`cfg` / `publicCfg()` / `applySettingsPayload()` / `saveCfg()`：配置的默认值、对外视图、校验写入、持久化
 - `ipc.js`：`interceptCall(channel, args)`：不调用原监听器、直接返回结果的通道
@@ -56,7 +56,7 @@
 - `fonts.js`：`systemFonts()` / `augmentFonts()` / `isSysFont()`：字体枚举与虚拟字体条目
 - `inject.js`：`ensure(wc)` / `evalNow(wc)`：对 webContents 注册文档开始注入，并对已加载的页面立即执行一次
 
-### enhance-inject.js 关键函数
+### tweak-inject.js 关键函数
 
 - `config.js`：`readCfg()`：通过 `biliBridgePc.callNativeSync("store/getData", ...)` 同步拉取配置；`onChange()` 注册配置变更回调
 - `api.js` / `feed.js` / `comments.js`：接口过滤：`isApiUrl` → `rewrite` → `scrubFeed`（`isAdItem` / `isBlocked` / `isLivePgcItem`）、`scrubComments`
@@ -71,7 +71,7 @@
 
 ### 配置
 
-文件为 `%LOCALAPPDATA%\BiliEnhance\settings.json`。以下是默认值；读取时类型不符的键会被忽略：
+文件为 `%LOCALAPPDATA%\BiliTweak\settings.json`。以下是默认值；读取时类型不符的键会被忽略：
 默认值与校验规则以 src/main-hook/shared/settings-schema.js 为准
 
 ```jsonc
@@ -112,8 +112,8 @@
 
 | 通道 | 行为 |
 | --- | --- |
-| `store/getData("bilienhance.settings")` | 返回 `publicCfg()`，附带只读的 `compat: {app, electron, verified}` |
-| `store/setData("bilienhance.settings", partial)` | 合并写入，未传的键保持不变，然后广播 `bilienhance/settingsChange` |
+| `store/getData("bilitweak.settings")` | 返回 `publicCfg()`，附带只读的 `compat: {app, electron, verified}` |
+| `store/setData("bilitweak.settings", partial)` | 合并写入，未传的键保持不变，然后广播 `bilitweak/settingsChange` |
 | `system/getFontsInfo` | 在原列表后追加系统字体族（`dataFont = "sysfont_" + UTF-8 hex`） |
 | `config/getSystemFont` / `config/setSystemFont` | `sysfont_*` 由 hook 处理，并广播 `config/systemFontChange`；其他字体交还原逻辑 |
 | `app/version` / `app/getAppInfo` | 设置了 `fakeVersion` 时改写 `version` / `install_version` |
@@ -122,7 +122,7 @@
 
 页面通过 `html[data-font]` 和 CSS 变量 `--bila-sysfont` 应用字体。
 
-### 运行时文件（`%LOCALAPPDATA%\BiliEnhance\`）
+### 运行时文件（`%LOCALAPPDATA%\BiliTweak\`）
 
 | 文件 | 说明 |
 | --- | --- |
@@ -136,7 +136,7 @@
 
 - **模块构建**：boot 与 inject 均使用 CommonJS 模块，由小打包器封装，模块副作用只由各自的 `index.js` 按顺序初始化；模块之间不得有循环依赖。inject 的共享可变值放在 `config.js` 的 `state` 对象中，配置变更通过 `onChange()` 通知。运行 `node tools/build-hooks.js` 进行语法检查。
 - **原 asar 只读**：第 1 层只重定向，不写入原文件。客户端更新替换 asar 后指纹不再匹配，DLL 自动停止重定向，客户端以原版运行，重新执行 `install.ps1` 即可恢复。
-- **DLL 自识别**：DLL 内嵌 ASCII 标记 `BiliEnhance/version.dll`。安装时会把非本工具的 `version.dll` 备份为 `.bak`，卸载时只恢复这种备份。
+- **DLL 自识别**：DLL 内嵌 ASCII 标记 `BiliTweak/version.dll`。安装时会把非本工具的 `version.dll` 备份为 `.bak`，卸载时只恢复这种备份。
 - **重定向范围**：只匹配 `<exe目录>\resources\app.asar`。补丁文件打不开时回退到原文件。Worker 线程每 4 秒给后来加载的 DLL 补 IAT。
 - **同步 IPC**：`ipcMain.on` 对应 `sendSync`，必须在监听器设置 `event.returnValue` 时同步完成改写（`wrapSyncHandler` 用 Proxy 的 set 陷阱实现），否则会丢失回复或死锁。
 - **伪装版本**：需要同时覆盖 `app.getVersion()`，并把 updater 的 `currentVersion` 设为**字符串**（传 SemVer 对象会报 `Invalid version. Must be a string`）。不合法的 semver 只用于界面显示，不参与更新比较。
@@ -169,11 +169,12 @@ pwsh -File uninstall.ps1 [-InstallDir <dir>] [-DataDir <dir>]
 
 - `install.ps1` 会用 Node 从**当前安装的** asar 重新生成补丁；`dist\app.patch.asar` 只是离线回退。
 - 提权后若变成另一个管理员账户，`%LOCALAPPDATA%` 会指向那个账户，此时需要显式传入 `-DataDir`。
+- 从改名前的 BiliEnhance 升级：重新执行 `install.ps1`。若 `%LOCALAPPDATA%\BiliTweak` 不存在，会把旧的 `%LOCALAPPDATA%\BiliEnhance` 整体移过来（设置保留）；旧版 `version.dll` 会被识别为本工具并直接覆盖，不会备份成 `.bak`。`uninstall.ps1` 会同时清理新旧两个目录。
 
 验证方法：给客户端加启动参数 `--remote-debugging-port=9333`（正常启动不开放端口），然后执行：
 
 ```powershell
-node tools/cdp-eval.js "JSON.stringify({v2:!!window.__BILI_ENHANCE_V2__,font:document.documentElement.getAttribute('data-font')})"
+node tools/cdp-eval.js "JSON.stringify({v2:!!window.__BILI_TWEAK__,font:document.documentElement.getAttribute('data-font')})"
 node tools/cdp-screenshot.js docs/out.png
 ```
 

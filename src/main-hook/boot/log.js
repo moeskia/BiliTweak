@@ -4,7 +4,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const ROOT = path.join(process.env.LOCALAPPDATA || os.tmpdir(), "BiliEnhance");
+const ROOT = path.join(process.env.LOCALAPPDATA || os.tmpdir(), "BiliTweak");
 const LOG = path.join(ROOT, "hook.log");
 const CFG_FILE = path.join(ROOT, "settings.json");
 

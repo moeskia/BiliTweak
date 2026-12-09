@@ -1,7 +1,7 @@
 "use strict";
 
-if (window.__BILI_ENHANCE_V2__) return;
-Object.defineProperty(window, "__BILI_ENHANCE_V2__", { value: 1, enumerable: false });
+if (window.__BILI_TWEAK__) return;
+Object.defineProperty(window, "__BILI_TWEAK__", { value: 1, enumerable: false });
 
 const config = require("./config");
 require("./hooks").install();

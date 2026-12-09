@@ -18,8 +18,8 @@ const UPDATE_BLOCK = new Set([
 
 // Answers a call without the original listener; returns { value } or null.
 function interceptCall(channel, args) {
-  if (channel === "store/getData" && typeof args[0] === "string" && args[0].startsWith("bilienhance.anonDanmu:")) {
-    const url = args[0].slice(22);
+  if (channel === "store/getData" && typeof args[0] === "string" && args[0].startsWith("bilitweak.anonDanmu:")) {
+    const url = args[0].slice("bilitweak.anonDanmu:".length);
     const prefix = "https://api.live.bilibili.com/xlive/web-room/v1/index/getDanmuInfo?";
     return { value: !url.startsWith(prefix) ? null : electron.session.defaultSession.cookies.get({ name: "buvid3" }).then((cookies) => new Promise((resolve) => {
       const cookie = cookies.find((c) => /\.bilibili\.com$/.test(c.domain));
@@ -46,8 +46,8 @@ function interceptCall(channel, args) {
   if (cfg.disableUpdate && (channel === "config/setIsAutoUpdate" || channel === "config/setIsForceUpdate")) {
     return { value: true };
   }
-  if (channel === "store/getData" && args[0] === "bilienhance.settings") return { value: publicCfg() };
-  if (channel === "store/setData" && args[0] === "bilienhance.settings") return { value: applySettingsPayload(args[1]) };
+  if (channel === "store/getData" && args[0] === "bilitweak.settings") return { value: publicCfg() };
+  if (channel === "store/setData" && args[0] === "bilitweak.settings") return { value: applySettingsPayload(args[1]) };
   if (channel === "config/getSystemFont" && cfg.systemFont) return { value: cfg.systemFont };
   if (channel === "config/setSystemFont") {
     const font = args[0];
@@ -113,7 +113,7 @@ function wrapSyncHandler(channel, listener) {
       quit.record(channel);
       const hit = interceptCall(channel, args);
       if (hit) {
-        if (channel === "store/getData" && typeof args[0] === "string" && args[0].startsWith("bilienhance.anonDanmu:")) {
+        if (channel === "store/getData" && typeof args[0] === "string" && args[0].startsWith("bilitweak.anonDanmu:")) {
           event.returnValue = null;
           return;
         }

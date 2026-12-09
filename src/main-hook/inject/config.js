@@ -36,7 +36,7 @@ function readCfg() {
   try {
     const b = window.biliBridgePc || (window.parent !== window && window.parent.biliBridgePc);
     if (!b) return cfg;
-    const v = b.callNativeSync("store/getData", "bilienhance.settings");
+    const v = b.callNativeSync("store/getData", "bilitweak.settings");
     if (v && typeof v === "object") {
       const fallback = defaults();
       for (const entry of SETTINGS) {
@@ -63,7 +63,7 @@ function listenCfg() {
   try {
     const b = bridge();
     if (!b || typeof b.addListener !== "function") return false;
-    b.addListener("bilienhance/settingsChange", () => {
+    b.addListener("bilitweak/settingsChange", () => {
       readCfg();
       for (const fn of changeListeners) fn();
     });

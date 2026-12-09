@@ -1,23 +1,23 @@
 "use strict";
 /*
- * enhance-boot.js — main-process half of BiliEnhance.
+ * tweak-boot.js — main-process half of BiliTweak.
  *
  * Loaded by a require() prepended to /index.js and /main/index.js inside the
  * rebuilt app.asar. Responsibilities:
  *
- *   1. inject enhance-inject.js into every webContents at document start
+ *   1. inject tweak-inject.js into every webContents at document start
  *   2. expose all installed Windows font families through system/getFontsInfo
  *      and intercept config/setSystemFont for the synthetic "sysfont_*" entries
- *   3. honour settings stored in %LOCALAPPDATA%\BiliEnhance\settings.json:
+ *   3. honour settings stored in %LOCALAPPDATA%\BiliTweak\settings.json:
  *      (keys, defaults and validation: see src/main-hook/shared/settings-schema.js)
  *      The renderer reads/writes that object through store/getData /
- *      store/setData with the key "bilienhance.settings".
+ *      store/setData with the key "bilitweak.settings".
  *
  * Compatibility is verified against the versions below; publicCfg() exposes the
  * result as a read-only `compat` object so the UI can warn on mismatch.
  */
-if (global.__BILI_ENHANCE_BOOT__) return;
-global.__BILI_ENHANCE_BOOT__ = 1;
+if (global.__BILI_TWEAK_BOOT__) return;
+global.__BILI_TWEAK_BOOT__ = 1;
 
 const VERIFIED = { app: ["1.11.0"], electron: ["21.3.3"] };
 

@@ -1,12 +1,12 @@
 #requires -Version 7.0
 <#
-  install.ps1 — install the version.dll enhance loader for 哔哩哔哩 PC client.
+  install.ps1 — install the version.dll BiliTweak loader for 哔哩哔哩 PC client.
 
   What it does:
-    1. rebuilds resources\app.asar into %LOCALAPPDATA%\BiliEnhance\app.patch.asar
-       (with /main/enhance-boot.js + /main/enhance-inject.js, and a one-line
+    1. rebuilds resources\app.asar into %LOCALAPPDATA%\BiliTweak\app.patch.asar
+       (with /main/tweak-boot.js + /main/tweak-inject.js, and a one-line
         require() prepended to /index.js and /main/index.js)
-    2. writes %LOCALAPPDATA%\BiliEnhance\stamp.bin (size + FILETIME of the installed asar)
+    2. writes %LOCALAPPDATA%\BiliTweak\stamp.bin (size + FILETIME of the installed asar)
     3. copies version.dll into the application directory
 
   The original app.asar is never modified. After an app update the fingerprint no
@@ -26,7 +26,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 
-if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA "BiliEnhance" }
+if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA "BiliTweak" }
 
 function Test-Admin {
   $id = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -54,6 +54,11 @@ Write-Host "[install] stopping the client"
 Get-Process -Name "哔哩哔哩" -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 2
 
+$legacyDir = Join-Path $env:LOCALAPPDATA "BiliEnhance"
+if ((Test-Path $legacyDir) -and -not (Test-Path $DataDir)) {
+  Move-Item $legacyDir $DataDir
+  Write-Host "[install] moved $legacyDir -> $DataDir"
+}
 New-Item -ItemType Directory -Force $DataDir | Out-Null         # may live in another user's profile
 $patch = Join-Path $DataDir "app.patch.asar"
 
@@ -85,11 +90,12 @@ function Test-BiliDll([string]$Path) {
   if (-not (Test-Path $Path)) { return $false }
   try {
     $s = [IO.File]::ReadAllText($Path, [Text.Encoding]::Unicode)
-    if ($s.Contains("BiliEnhance")) { return $true }
+    # BiliEnhance is the marker of builds before the rename
+    if ($s.Contains("BiliTweak") -or $s.Contains("BiliEnhance")) { return $true }
   } catch {}
   try {
     $s = [IO.File]::ReadAllText($Path, [Text.Encoding]::ASCII)
-    return $s.Contains("BiliEnhance")
+    return $s.Contains("BiliTweak") -or $s.Contains("BiliEnhance")
   } catch { return $false }
 }
 

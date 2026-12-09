@@ -1,6 +1,6 @@
 #requires -Version 7.0
 <#
-  uninstall.ps1 — remove the version.dll enhance loader.
+  uninstall.ps1 — remove the version.dll BiliTweak loader.
   The client's own files were never modified, only the extra DLL is removed.
 #>
 param(
@@ -10,7 +10,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA "BiliEnhance" }
+if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA "BiliTweak" }
 
 $id = [Security.Principal.WindowsIdentity]::GetCurrent()
 $isAdmin = (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole(
@@ -30,11 +30,12 @@ function Test-BiliDll([string]$Path) {
   if (-not (Test-Path $Path)) { return $false }
   try {
     $s = [IO.File]::ReadAllText($Path, [Text.Encoding]::Unicode)
-    if ($s.Contains("BiliEnhance")) { return $true }
+    # BiliEnhance is the marker of builds before the rename
+    if ($s.Contains("BiliTweak") -or $s.Contains("BiliEnhance")) { return $true }
   } catch {}
   try {
     $s = [IO.File]::ReadAllText($Path, [Text.Encoding]::ASCII)
-    return $s.Contains("BiliEnhance")
+    return $s.Contains("BiliTweak") -or $s.Contains("BiliEnhance")
   } catch { return $false }
 }
 
@@ -52,8 +53,10 @@ if (Test-Path $bak) {
 if (Test-Path $dll) { Remove-Item $dll -Force; Write-Host "[uninstall] removed $dll" }
 if ($restore) { Move-Item $bak $dll -Force; Write-Host "[uninstall] restored version.dll.bak" }
 
-if (Test-Path $DataDir) {
-  Remove-Item $DataDir -Recurse -Force
-  Write-Host "[uninstall] removed $DataDir"
+foreach ($dir in @($DataDir, (Join-Path $env:LOCALAPPDATA "BiliEnhance"))) {
+  if (Test-Path $dir) {
+    Remove-Item $dir -Recurse -Force
+    Write-Host "[uninstall] removed $dir"
+  }
 }
 Write-Host "[uninstall] done; the client now uses its original app.asar"

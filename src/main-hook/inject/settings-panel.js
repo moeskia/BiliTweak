@@ -182,7 +182,7 @@ function populateSbServers(sec) {
         event.stopPropagation();
         closeDropdown(pop);
         try {
-          await bridge().callNative("store/setData", "bilienhance.settings", { sbServer: server.url });
+          await bridge().callNative("store/setData", "bilitweak.settings", { sbServer: server.url });
           readCfg();
           renderSbServers(sec);
           status(sec, "sponsor", "已保存");
@@ -378,7 +378,7 @@ ${groupHtml}`;
       ? [...sec.querySelectorAll("[" + entry.ui.attr + "]")].filter((el) => el.checked).map((el) => el.getAttribute(entry.ui.attr))
       : input.checked;
     try {
-      await bridge().callNative("store/setData", "bilienhance.settings", { [entry.key]: value });
+      await bridge().callNative("store/setData", "bilitweak.settings", { [entry.key]: value });
       readCfg();
       applyStyles();
       status(sec, entry.group, "已保存");
@@ -409,7 +409,7 @@ ${groupHtml}`;
       });
       closeDropdown(cdnPop);
       try {
-        await bridge().callNative("store/setData", "bilienhance.settings", { cdnHost: item.host });
+        await bridge().callNative("store/setData", "bilitweak.settings", { cdnHost: item.host });
         readCfg();
         applyStyles();
         status(sec, "basic", "已保存");
@@ -466,7 +466,7 @@ ${groupHtml}`;
               break;
           }
         }
-        await b.callNative("store/setData", "bilienhance.settings", payload);
+        await b.callNative("store/setData", "bilitweak.settings", payload);
         readCfg();
         applyStyles();
         status(sec, group, "已保存");

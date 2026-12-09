@@ -63,7 +63,7 @@ function install(electron) {
   const { app } = electron;
   webContents = electron.webContents;
   try {
-    source = fs.readFileSync(path.join(__dirname, "enhance-inject.js"), "utf8");
+    source = fs.readFileSync(path.join(__dirname, "tweak-inject.js"), "utf8");
   } catch (e) {
     log("payload read failed:", e && e.message);
   }

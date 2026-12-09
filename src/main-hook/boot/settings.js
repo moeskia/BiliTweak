@@ -93,7 +93,7 @@ function applySettingsPayload(value) {
     if (value !== undefined) cfg[entry.key] = value;
   }
   saveCfg();
-  broadcast("bilienhance/settingsChange", publicCfg());
+  broadcast("bilitweak/settingsChange", publicCfg());
   const fields = [];
   for (const entry of SETTINGS) {
     if (entry.public === false) continue;

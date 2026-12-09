@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Black-box BiliEnhance regression checks via CDP, IPC, DOM, fetch and clipboard.
+ * Black-box BiliTweak regression checks via CDP, IPC, DOM, fetch and clipboard.
  * Settings and the main-window hash are restored afterwards. The client must be
  * running on CDP port 9333 (sh analysis/restart.sh). Run:
  *   node tools/cdp-selftest.js [--only <substring>]
@@ -18,7 +18,7 @@ const results = [];
 let main;
 let originalSettings;
 let originalHash;
-const settingsFile = path.join(process.env.LOCALAPPDATA || "", "BiliEnhance", "settings.json");
+const settingsFile = path.join(process.env.LOCALAPPDATA || "", "BiliTweak", "settings.json");
 let originalSnapshot;
 
 function concise(value) {
@@ -50,9 +50,9 @@ async function waitFor(expression, ms = 5000, target = main) {
   throw new Error(`timeout waiting for ${expression}${last instanceof Error ? ": " + last.message : ""}`);
 }
 
-const getData = () => ev(`biliBridgePc.callNative("store/getData", "bilienhance.settings")`);
+const getData = () => ev(`biliBridgePc.callNative("store/getData", "bilitweak.settings")`);
 async function setData(patch) {
-  await ev(`biliBridgePc.callNative("store/setData", "bilienhance.settings", ${JSON.stringify(patch)})`);
+  await ev(`biliBridgePc.callNative("store/setData", "bilitweak.settings", ${JSON.stringify(patch)})`);
   await sleep(180);
 }
 async function navigate(hash) {
@@ -90,11 +90,11 @@ function sampleValue(key, value) {
   if (typeof value === "boolean") return !value;
   if (typeof value === "number") return value + 7;
   if (typeof value === "string") {
-    return { fakeVersion: "9.9.9", cdnHost: "upos-sz-mirrorcos.bilivideo.com", customCss: "/*selftest*/" }[key] || "selftest";
+    return { fakeVersion: "9.9.9", cdnHost: "upos-sz-mirrorcos.bilivideo.com", customCss: "/*selftest*/", sbServer: "https://bsb.yqu.moe" }[key] || "selftest";
   }
   if (Array.isArray(value)) {
-    if (key === "blockMids" || key === "hideSidebarKeys" || key === "hideHomeTabs") {
-      return { blockMids: [123], hideSidebarKeys: ["theme"], hideHomeTabs: ["cinema"] }[key];
+    if (key === "blockMids" || key === "hideSidebarKeys" || key === "hideHomeTabs" || key === "sbCategories") {
+      return { blockMids: [123], hideSidebarKeys: ["theme"], hideHomeTabs: ["cinema"], sbCategories: ["poi_highlight"] }[key];
     }
     if (value.every((x) => typeof x === "string")) return ["selftest"];
     if (value.every((x) => typeof x === "number")) return [123];
@@ -135,7 +135,7 @@ async function run() {
   originalHash = await ev("location.hash");
 
   await check("inject.marker", async () => {
-    assert.ok(await ev("window.__BILI_ENHANCE_V2__"), "injection marker missing");
+    assert.ok(await ev("window.__BILI_TWEAK__"), "injection marker missing");
   });
 
   await check("settings.compat", async () => {
@@ -189,7 +189,7 @@ async function run() {
     try {
       await ev(`(() => {
         window.__selftestBroadcast = [];
-        biliBridgePc.addListener("bilienhance/settingsChange", (...args) => window.__selftestBroadcast.push(args));
+        biliBridgePc.addListener("bilitweak/settingsChange", (...args) => window.__selftestBroadcast.push(args));
         return true;
       })()`);
       await setData({ [key]: value });
@@ -218,7 +218,7 @@ async function run() {
     for (const key of dom.toggles) assert(key in settings && typeof settings[key] === "boolean", `unknown toggle ${key}`);
     assert(dom.inputs.every(Boolean), `required inputs missing: ${concise(dom.inputs)}`);
     assert.deepStrictEqual(dom.saves, ["advanced", "basic", "block"], "group save buttons differ");
-    assert.deepStrictEqual(dom.statuses, ["ads", "advanced", "basic", "block", "page", "privacy"], "group status spans differ");
+    assert.deepStrictEqual(dom.statuses, ["ads", "advanced", "basic", "block", "page", "privacy", "sponsor"], "group status spans differ");
     assert.strictEqual(dom.globalSave, false, "global save button remains");
     assert.strictEqual(dom.sides, 6, "sidebar toggle count");
     assert.strictEqual(dom.tabs, 4, "home tab toggle count");
@@ -250,7 +250,7 @@ async function run() {
     const expected = !before.cleanShareLinks;
     try {
       await ev(`document.querySelector('[data-bila-toggle="cleanShareLinks"]').closest("label").click()`);
-      await waitFor(`biliBridgePc.callNativeSync("store/getData", "bilienhance.settings").cleanShareLinks === ${expected}`, 2000);
+      await waitFor(`biliBridgePc.callNativeSync("store/getData", "bilitweak.settings").cleanShareLinks === ${expected}`, 2000);
       assert.strictEqual((await getData()).cleanShareLinks, expected);
       assert.strictEqual(await ev(`document.querySelector('[data-bila-status="privacy"]').textContent`), "已保存");
     } finally { await setData({ cleanShareLinks: before.cleanShareLinks }); }
@@ -270,10 +270,10 @@ async function run() {
         document.querySelector('[data-bila-save="basic"]').click();
         return true;
       })()`);
-      await waitFor(`biliBridgePc.callNativeSync("store/getData", "bilienhance.settings").fakeVersion === "8.8.8"`, 2000);
+      await waitFor(`biliBridgePc.callNativeSync("store/getData", "bilitweak.settings").fakeVersion === "8.8.8"`, 2000);
       assert.deepStrictEqual((await getData()).blockKeywords, before.blockKeywords, "keywords saved before block save");
       await ev(`document.querySelector('[data-bila-save="block"]').click()`);
-      await waitFor(`biliBridgePc.callNativeSync("store/getData", "bilienhance.settings").blockKeywords.includes("selftest-group-save")`, 2000);
+      await waitFor(`biliBridgePc.callNativeSync("store/getData", "bilitweak.settings").blockKeywords.includes("selftest-group-save")`, 2000);
       assert.deepStrictEqual((await getData()).blockKeywords, ["selftest-group-save"]);
     } finally {
       await setData({ fakeVersion: before.fakeVersion, blockKeywords: before.blockKeywords });
@@ -391,7 +391,7 @@ async function run() {
   });
 
   await check("ipc.anonDanmu.guard", async () => {
-    const value = await ev(`biliBridgePc.callNative("store/getData", "bilienhance.anonDanmu:https://example.com/x")`);
+    const value = await ev(`biliBridgePc.callNative("store/getData", "bilitweak.anonDanmu:https://example.com/x")`);
     assert.strictEqual(value, null);
   });
 

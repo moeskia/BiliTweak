@@ -48,8 +48,8 @@ function buildHooks() {
   const dir = path.join(__dirname, "..", "src", "main-hook");
   const boot = bundle(path.join(dir, "boot"), "require");
   const inject = bundle(path.join(dir, "inject"));
-  new vm.Script(require("module").wrap(boot.toString("utf8")), { filename: "enhance-boot.js" });
-  new vm.Script(inject.toString("utf8"), { filename: "enhance-inject.js" });
+  new vm.Script(require("module").wrap(boot.toString("utf8")), { filename: "tweak-boot.js" });
+  new vm.Script(inject.toString("utf8"), { filename: "tweak-inject.js" });
   return { boot, inject };
 }
 
@@ -60,7 +60,7 @@ if (require.main === module) {
   const dist = path.join(__dirname, "..", "dist");
   fs.mkdirSync(dist, { recursive: true });
   for (const [name, data] of Object.entries(hooks)) {
-    const file = path.join(dist, `enhance-${name}.js`);
+    const file = path.join(dist, `tweak-${name}.js`);
     fs.writeFileSync(file, data);
     console.log(`${file}: ${data.length} bytes`);
   }

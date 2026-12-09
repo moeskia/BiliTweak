@@ -16,7 +16,7 @@ function isDanmuInfoUrl(u) {
 function anonymousDanmu(url) {
   const b = window.biliBridgePc || (window.parent !== window && window.parent.biliBridgePc);
   if (!b) return Promise.resolve(null);
-  return b.callNative("store/getData", "bilienhance.anonDanmu:" + url).then((j) => {
+  return b.callNative("store/getData", "bilitweak.anonDanmu:" + url).then((j) => {
     state.liveAnonymous = !!(j && j.code === 0 && j.data && typeof j.data.token === "string" && j.data.token);
     if (!state.liveAnonymous) return null;
     return new Response(JSON.stringify(j), {
