@@ -32,11 +32,15 @@ function onSettingsChange() {
   tick();
 }
 
-function start() {
+function refresh() {
   readCfg();
   applyStyles();
   tick();
   applyVersion();
+}
+
+function start() {
+  refresh();
   schedule();
 }
 
@@ -63,10 +67,7 @@ function install() {
   const timer = setInterval(() => {
     if (bridge()) {
       if (!state.cfgListening) state.cfgListening = listenCfg();
-      readCfg();
-      applyStyles();
-      tick();
-      applyVersion();
+      refresh();
       clearInterval(timer);
     } else if (++tries > 100) {
       clearInterval(timer);

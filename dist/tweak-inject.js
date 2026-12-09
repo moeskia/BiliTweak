@@ -77,34 +77,39 @@ function isPlayurlUrl(u) {
 function isApiUrl(u) {
   if (typeof u !== "string") return false;
   return (
-    u.indexOf("/top/feed") !== -1 ||
+    isFeedUrl(u) ||
     u.indexOf("/web-interface/") !== -1 ||
-    u.indexOf("/index/top") !== -1 ||
-    u.indexOf("/x/v2/feed") !== -1 ||
     u.indexOf("/pgc/page/index") !== -1 ||
     u.indexOf("business_card") !== -1 ||
     isReplyUrl(u) || isPlayurlUrl(u)
   );
 }
 
+// text enables the cheap regex prefilters; already-parsed XHR responses pass null and skip them.
+function scrubJson(j, url, text) {
+  if (!state.cfgLoaded) readCfg();
+  const hit = (re) => text === null || re.test(text);
+  const feed = isFeedUrl(url);
+  let changed = false;
+  if (((cfg.filterFeedAds || cfg.filterPromotedVideos) && hit(HIT_HINT) ||
+      feed && (hasBlockRules() || cfg.hideLivePgcCards)) && scrubFeed(j(), feed)) changed = true;
+  if (isReplyUrl(url) && cfg.hideCommentAds && hit(REPLY_HIT) && scrubComments(j())) changed = true;
+  if (cfg.cdnHost && isPlayurlUrl(url) && scrubPlayurl(j())) changed = true;
+  return changed;
+}
+
 function rewrite(text, url) {
   if (typeof text !== "string") return text;
-  if (!state.cfgLoaded) readCfg();
-  const feed = isFeedUrl(url), reply = isReplyUrl(url);
-  const needAd = (cfg.filterFeedAds || cfg.filterPromotedVideos) && HIT_HINT.test(text);
-  const needFeedRules = feed && (hasBlockRules() || cfg.hideLivePgcCards);
-  const needReply = reply && cfg.hideCommentAds && REPLY_HIT.test(text);
-  const needPlayurl = cfg.cdnHost && isPlayurlUrl(url);
-  if (!needAd && !needFeedRules && !needReply && !needPlayurl) return text;
   try {
-    const j = JSON.parse(text);
-    let changed = false;
-    if ((needAd || needFeedRules) && scrubFeed(j, feed)) changed = true;
-    if (needReply && scrubComments(j)) changed = true;
-    if (needPlayurl && scrubPlayurl(j)) changed = true;
-    if (changed) return JSON.stringify(j);
+    let parsed;
+    const j = () => parsed || (parsed = JSON.parse(text));
+    if (scrubJson(j, url, text)) return JSON.stringify(parsed);
   } catch (e) {}
   return text;
+}
+
+function rewriteObject(obj, url) {
+  scrubJson(() => obj, url, null);
 }
 
 // Feature 4: blockTelemetry — suppress data.bilibili.com logging endpoints
@@ -117,7 +122,7 @@ function isTelemetryUrl(u) {
   );
 }
 
-module.exports = { isFeedUrl, isReplyUrl, scrubPlayurl, isPlayurlUrl, isApiUrl, rewrite, isTelemetryUrl };
+module.exports = { isApiUrl, rewrite, rewriteObject, isTelemetryUrl };
 
     },
     // ---- module: comments
@@ -302,11 +307,15 @@ function onSettingsChange() {
   tick();
 }
 
-function start() {
+function refresh() {
   readCfg();
   applyStyles();
   tick();
   applyVersion();
+}
+
+function start() {
+  refresh();
   schedule();
 }
 
@@ -333,10 +342,7 @@ function install() {
   const timer = setInterval(() => {
     if (bridge()) {
       if (!state.cfgListening) state.cfgListening = listenCfg();
-      readCfg();
-      applyStyles();
-      tick();
-      applyVersion();
+      refresh();
       clearInterval(timer);
     } else if (++tries > 100) {
       clearInterval(timer);
@@ -379,9 +385,6 @@ function isAdDropped(x) {
   const promoted = !!(x.business_info && x.business_info.archive && x.business_info.archive.aid);
   return promoted ? cfg.filterPromotedVideos : cfg.filterFeedAds;
 }
-
-// Second pass: add extra JSON/CSS rule groups keyed by future toggle names.
-const EXTRA_RULES = {};
 
 function hasBlockRules() {
   return (cfg.blockKeywords.length > 0) || (cfg.blockUpNames.length > 0) || (cfg.blockReasons.length > 0) ||
@@ -469,15 +472,11 @@ function isLivePgcItem(x) {
 function scrubFeed(j, blockOk) {
   if (!j || typeof j !== "object") return false;
   let changed = false;
+  const keep = (x) => !isAdDropped(x) && !(blockOk && ((cfg.hideLivePgcCards && isLivePgcItem(x)) || isBlocked(x)));
   // data may be a direct array (e.g. archive/related) or an object with item/items/list
   if (Array.isArray(j.data)) {
     const before = j.data.length;
-    const kept = j.data.filter((x) => {
-      if (isAdDropped(x)) return false;
-      if (blockOk && cfg.hideLivePgcCards && isLivePgcItem(x)) return false;
-      if (blockOk && isBlocked(x)) return false;
-      return true;
-    });
+    const kept = j.data.filter(keep);
     if (kept.length !== before) { j.data = kept; changed = true; }
   }
   for (const d of [j.data, j]) {
@@ -486,12 +485,7 @@ function scrubFeed(j, blockOk) {
     for (const k of ["item", "items", "list"]) {
       if (Array.isArray(d[k])) {
         const before = d[k].length;
-        const kept = d[k].filter((x) => {
-          if (isAdDropped(x)) return false;
-          if (blockOk && cfg.hideLivePgcCards && isLivePgcItem(x)) return false;
-          if (blockOk && isBlocked(x)) return false;
-          return true;
-        });
+        const kept = d[k].filter(keep);
         if (kept.length !== before) { d[k] = kept; changed = true; }
       }
     }
@@ -508,10 +502,8 @@ module.exports = { HIT_HINT, REPLY_HIT, hasBlockRules, scrubFeed };
 
 // ---------------------------------------------------------------- request hooks
 
-const { cfg, state, readCfg } = require("./config");
-const { hasBlockRules, scrubFeed } = require("./feed");
-const { scrubComments } = require("./comments");
-const { isFeedUrl, isReplyUrl, scrubPlayurl, isPlayurlUrl, isApiUrl, rewrite, isTelemetryUrl } = require("./api");
+const { cfg, state } = require("./config");
+const { isApiUrl, rewrite, rewriteObject, isTelemetryUrl } = require("./api");
 const { LIVE_FAKE, isLiveFakeUrl, isDanmuInfoUrl, anonymousDanmu } = require("./live");
 
 function install() {
@@ -563,16 +555,24 @@ function install() {
       } else if (cfg.blockTelemetry && isTelemetryUrl(u)) {
         u = "data:application/json,{}";
       }
-      this.__bili_url = u;
       const self = this;
+      const api = isApiUrl(u);
+      // the page may read responseText/response many times; filter each distinct body once
+      let rawText, outText, doneObj;
+      const filterText = (t) => {
+        if (!api) return t;
+        if (t !== rawText) {
+          rawText = t;
+          try { outText = rewrite(t, u); } catch (e) { outText = t; }
+        }
+        return outText;
+      };
+      // redefined on every open() so a reused XHR never keeps a previous URL's filter
       if (descText && typeof descText.get === "function") {
         Object.defineProperty(self, "responseText", {
           configurable: true,
           enumerable: false,
-          get() {
-            const t = descText.get.call(self);
-            try { return self.__bili_filter(t); } catch (e) { return t; }
-          },
+          get() { return filterText(descText.get.call(self)); },
         });
       }
       if (descResp && typeof descResp.get === "function") {
@@ -581,37 +581,15 @@ function install() {
           enumerable: false,
           get() {
             const r = descResp.get.call(self);
-            try {
-              const u = self.__bili_url || self.responseURL;
-              if (typeof r === "string") return self.__bili_filter(r);
-              if (r && typeof r === "object" && isApiUrl(u)) {
-                if (!state.cfgLoaded) readCfg();
-                if (cfg.filterFeedAds || cfg.filterPromotedVideos || (isFeedUrl(u) && (hasBlockRules() || cfg.hideLivePgcCards))) {
-                  scrubFeed(r, isFeedUrl(u));
-                }
-                if (isReplyUrl(u) && cfg.hideCommentAds) {
-                  scrubComments(r);
-                }
-                if (cfg.cdnHost && isPlayurlUrl(u)) scrubPlayurl(r);
-              }
-            } catch (e) {}
+            if (typeof r === "string") return filterText(r);
+            if (api && r && typeof r === "object" && r !== doneObj) {
+              doneObj = r;
+              try { rewriteObject(r, u); } catch (e) {}
+            }
             return r;
           },
         });
       }
-      Object.defineProperty(self, "__bili_filter", {
-        configurable: true,
-        enumerable: false,
-        value(t) {
-          try {
-            const u = self.__bili_url || self.responseURL;
-            if (!isApiUrl(u)) return t;
-            return rewrite(t, u);
-          } catch (e) {
-            return t;
-          }
-        },
-      });
       arguments[1] = u;
     } catch (e) {}
     return xo.apply(this, arguments);
@@ -686,36 +664,29 @@ function anonymousDanmu(url) {
   }).catch(() => null);
 }
 
-function sendLiveAuth(socket, data) {
-  try {
-    if (!state.liveAnonymous) return state.ws.call(socket, data);
-    const bytes = new Uint8Array(data.buffer || data, data.byteOffset || 0, data.byteLength);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const headerLength = view.getUint16(4);
-    if (view.getUint32(8) !== 7 || headerLength < 16 || headerLength > bytes.byteLength) return state.ws.call(socket, data);
-    const body = JSON.parse(new TextDecoder().decode(bytes.subarray(headerLength)));
-    body.uid = 0;
-    const encoded = new TextEncoder().encode(JSON.stringify(body));
-    const out = new Uint8Array(headerLength + encoded.byteLength);
-    out.set(bytes.subarray(0, headerLength));
-    out.set(encoded, headerLength);
-    new DataView(out.buffer).setUint32(0, out.byteLength);
-    return state.ws.call(socket, out);
-  } catch (e) {}
-  return state.ws.call(socket, data);
-}
-
 function install() {
-  state.ws = WebSocket.prototype.send;
+  const send = WebSocket.prototype.send;
   WebSocket.prototype.send = function (data) {
     try {
-      if (!STEALTH_LIVE || !cfg.stealthLive || !state.liveAnonymous || this.url.indexOf(".chat.bilibili.com") === -1 ||
-          this.url.indexOf("/sub") === -1 || !(data instanceof ArrayBuffer || ArrayBuffer.isView(data))) {
-        return state.ws.apply(this, arguments);
+      if (STEALTH_LIVE && cfg.stealthLive && state.liveAnonymous && this.url.indexOf(".chat.bilibili.com") !== -1 &&
+          this.url.indexOf("/sub") !== -1 && (data instanceof ArrayBuffer || ArrayBuffer.isView(data))) {
+        // rewrite the auth packet (op 7) body to uid 0
+        const bytes = new Uint8Array(data.buffer || data, data.byteOffset || 0, data.byteLength);
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const headerLength = view.getUint16(4);
+        if (view.getUint32(8) === 7 && headerLength >= 16 && headerLength <= bytes.byteLength) {
+          const body = JSON.parse(new TextDecoder().decode(bytes.subarray(headerLength)));
+          body.uid = 0;
+          const encoded = new TextEncoder().encode(JSON.stringify(body));
+          const out = new Uint8Array(headerLength + encoded.byteLength);
+          out.set(bytes.subarray(0, headerLength));
+          out.set(encoded, headerLength);
+          new DataView(out.buffer).setUint32(0, out.byteLength);
+          return send.call(this, out);
+        }
       }
-      return sendLiveAuth(this, data);
     } catch (e) {}
-    return state.ws.apply(this, arguments);
+    return send.apply(this, arguments);
   };
 }
 
@@ -726,7 +697,9 @@ module.exports = { LIVE_FAKE, isLiveFakeUrl, isDanmuInfoUrl, anonymousDanmu, ins
     "page": function (module, exports, require) {
 "use strict";
 const { cfg, state, bridge } = require("./config");
-const { HOME_TAB_KEYS } = require("./styles");
+const { SETTINGS } = require("../shared/settings-schema");
+
+const HOME_TABS = SETTINGS.find((entry) => entry.key === "hideHomeTabs").options;
 
 
 /* ------------------------------------------------------------------ sidebar */
@@ -756,8 +729,8 @@ function applyHomeTabs() {
         recommend = el;
         return;
       }
-      const tab = HOME_TAB_KEYS.find((t) => t.label === text);
-      const hidden = tab && cfg.hideHomeTabs.indexOf(tab.key) !== -1;
+      const tab = HOME_TABS.find((t) => t.label === text);
+      const hidden = tab && cfg.hideHomeTabs.indexOf(tab.value) !== -1;
       if (hidden) {
         if (el.getAttribute("data-bila-hometab-hidden") !== "1") {
           el.setAttribute("data-bila-hometab-hidden", "1");
@@ -886,7 +859,7 @@ module.exports = { fixSidebar, applyHomeTabs, applyAvId, applyConfiguredFont, ap
 "use strict";
 const { SETTINGS, GROUPS, SB_SERVERS } = require("../shared/settings-schema");
 const { cfg, state, bridge, readCfg } = require("./config");
-const { SIDEBAR_KEYS, HOME_TAB_KEYS, applyStyles, applyVersion } = require("./styles");
+const { applyStyles, applyVersion } = require("./styles");
 const { applyConfiguredFont, applyFontVar } = require("./page");
 const { probeServers } = require("./sponsorblock");
 
@@ -1078,6 +1051,8 @@ function populateSbServers(sec) {
       });
       pop.appendChild(option);
     }
+    // later updates come from clicks, probes, open and syncEnhanceSection
+    renderSbServers(sec);
   }
   if (!sec.__bilaSbBound) {
     sec.__bilaSbBound = true;
@@ -1113,22 +1088,10 @@ function populateSbServers(sec) {
       });
     }
   }
-  renderSbServers(sec);
-}
-
-function syncSbServer(sec) {
-  renderSbServers(sec);
 }
 
 function statusHtml(group) {
   return `<span class="b_text text3" data-bila-status="${group}"></span>`;
-}
-
-function saveButton(group) {
-  return `<div class="bila-group-actions mt_sm">
-  ${statusHtml(group)}
-  <button type="button" class="vui_button" data-bila-save="${group}">保存</button>
-</div>`;
 }
 
 function buildEnhanceSection() {
@@ -1406,7 +1369,7 @@ function syncEnhanceSection(sec) {
           });
           break;
         case "dropdown":
-          syncSbServer(sec);
+          renderSbServers(sec);
           break;
       }
     }
@@ -2060,7 +2023,6 @@ module.exports = { install, onSettingsChange, probeServers };
     // ---- module: styles
     "styles": function (module, exports, require) {
 "use strict";
-const { SETTINGS } = require("../shared/settings-schema");
 const { cfg, bridge } = require("./config");
 
 
@@ -2158,58 +2120,36 @@ const CSS_GAME = `
 li.sidebar-game,li[data-fold-key="game"]{display:none!important}
 `;
 
-const SIDEBAR_KEYS = SETTINGS.find((entry) => entry.key === "hideSidebarKeys").options.map((option) => ({
-  key: option.value,
-  label: option.label,
-}));
-
-const HOME_TAB_KEYS = SETTINGS.find((entry) => entry.key === "hideHomeTabs").options.map((option) => ({
-  key: option.value,
-  label: option.label,
-}));
-
 // Feature 2: hidePlayerOverlays — end-screen recommendation wall, charge, follow overlays
 const CSS_PLAYER = `
 .bpx-player-ending-related,.bpx-player-ending-functions-electric,.bpx-player-ending-functions-upinfo{display:none!important}
 `;
 
-function ensureStyle(id, css) {
+// empty css removes the <style> element
+function syncStyle(id, css) {
   try {
     let el = document.getElementById(id);
+    if (!css) {
+      if (el) el.remove();
+      return;
+    }
     if (!el) {
       el = document.createElement("style");
       el.id = id;
       (document.head || document.documentElement).appendChild(el);
     }
     if (el.textContent !== css) el.textContent = css;
-    return el;
-  } catch (e) { return null; }
-}
-
-function removeStyle(id) {
-  try {
-    const el = document.getElementById(id);
-    if (el) el.remove();
   } catch (e) {}
 }
 
 function applyStyles() {
-  ensureStyle("bila-enhance-style", CSS_BASE);
-  ensureStyle("bila-sb-style", CSS_SPONSOR);
-  if (cfg.hidePageAds) ensureStyle("bila-ad-style", CSS_ADS);
-  else removeStyle("bila-ad-style");
-  if (cfg.hideGameEntry) ensureStyle("bila-game-style", CSS_GAME);
-  else removeStyle("bila-game-style");
-  if (cfg.hideSidebarKeys.length) {
-    const css = cfg.hideSidebarKeys.map((k) => 'li[data-fold-key="' + k + '"]{display:none!important}').join("\n");
-    ensureStyle("bila-sidebar-style", css);
-  } else {
-    removeStyle("bila-sidebar-style");
-  }
-  if (cfg.hidePlayerOverlays) ensureStyle("bila-player-style", CSS_PLAYER);
-  else removeStyle("bila-player-style");
-  if (cfg.customCss) ensureStyle("bila-user-css", cfg.customCss);
-  else removeStyle("bila-user-css");
+  syncStyle("bila-enhance-style", CSS_BASE);
+  syncStyle("bila-sb-style", CSS_SPONSOR);
+  syncStyle("bila-ad-style", cfg.hidePageAds ? CSS_ADS : "");
+  syncStyle("bila-game-style", cfg.hideGameEntry ? CSS_GAME : "");
+  syncStyle("bila-sidebar-style", cfg.hideSidebarKeys.map((k) => 'li[data-fold-key="' + k + '"]{display:none!important}').join("\n"));
+  syncStyle("bila-player-style", cfg.hidePlayerOverlays ? CSS_PLAYER : "");
+  syncStyle("bila-user-css", cfg.customCss);
 }
 
 
@@ -2248,7 +2188,7 @@ function applyVersion() {
 }
 
 
-module.exports = { SIDEBAR_KEYS, HOME_TAB_KEYS, applyStyles, sweepAds, applyVersion };
+module.exports = { applyStyles, sweepAds, applyVersion };
 
     },
     // ---- module: settings-schema

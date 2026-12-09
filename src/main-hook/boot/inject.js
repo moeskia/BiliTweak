@@ -5,7 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 const { log } = require("./log");
-const { systemFonts } = require("./fonts");
+const { warmFonts } = require("./fonts");
 
 let webContents;
 let source = "";
@@ -91,7 +91,8 @@ function install(electron) {
     setInterval(all, 4000);
   } catch (e) {}
 
-  log("boot installed, payload bytes:", source.length, "fonts:", systemFonts().length);
+  warmFonts();
+  log("boot installed, payload bytes:", source.length);
 }
 
 module.exports = { install };

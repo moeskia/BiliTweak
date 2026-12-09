@@ -1,6 +1,8 @@
 "use strict";
 const { cfg, state, bridge } = require("./config");
-const { HOME_TAB_KEYS } = require("./styles");
+const { SETTINGS } = require("../shared/settings-schema");
+
+const HOME_TABS = SETTINGS.find((entry) => entry.key === "hideHomeTabs").options;
 
 
 /* ------------------------------------------------------------------ sidebar */
@@ -30,8 +32,8 @@ function applyHomeTabs() {
         recommend = el;
         return;
       }
-      const tab = HOME_TAB_KEYS.find((t) => t.label === text);
-      const hidden = tab && cfg.hideHomeTabs.indexOf(tab.key) !== -1;
+      const tab = HOME_TABS.find((t) => t.label === text);
+      const hidden = tab && cfg.hideHomeTabs.indexOf(tab.value) !== -1;
       if (hidden) {
         if (el.getAttribute("data-bila-hometab-hidden") !== "1") {
           el.setAttribute("data-bila-hometab-hidden", "1");

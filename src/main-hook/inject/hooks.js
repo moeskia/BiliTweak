@@ -2,10 +2,8 @@
 
 // ---------------------------------------------------------------- request hooks
 
-const { cfg, state, readCfg } = require("./config");
-const { hasBlockRules, scrubFeed } = require("./feed");
-const { scrubComments } = require("./comments");
-const { isFeedUrl, isReplyUrl, scrubPlayurl, isPlayurlUrl, isApiUrl, rewrite, isTelemetryUrl } = require("./api");
+const { cfg, state } = require("./config");
+const { isApiUrl, rewrite, rewriteObject, isTelemetryUrl } = require("./api");
 const { LIVE_FAKE, isLiveFakeUrl, isDanmuInfoUrl, anonymousDanmu } = require("./live");
 
 function install() {
@@ -57,16 +55,24 @@ function install() {
       } else if (cfg.blockTelemetry && isTelemetryUrl(u)) {
         u = "data:application/json,{}";
       }
-      this.__bili_url = u;
       const self = this;
+      const api = isApiUrl(u);
+      // the page may read responseText/response many times; filter each distinct body once
+      let rawText, outText, doneObj;
+      const filterText = (t) => {
+        if (!api) return t;
+        if (t !== rawText) {
+          rawText = t;
+          try { outText = rewrite(t, u); } catch (e) { outText = t; }
+        }
+        return outText;
+      };
+      // redefined on every open() so a reused XHR never keeps a previous URL's filter
       if (descText && typeof descText.get === "function") {
         Object.defineProperty(self, "responseText", {
           configurable: true,
           enumerable: false,
-          get() {
-            const t = descText.get.call(self);
-            try { return self.__bili_filter(t); } catch (e) { return t; }
-          },
+          get() { return filterText(descText.get.call(self)); },
         });
       }
       if (descResp && typeof descResp.get === "function") {
@@ -75,37 +81,15 @@ function install() {
           enumerable: false,
           get() {
             const r = descResp.get.call(self);
-            try {
-              const u = self.__bili_url || self.responseURL;
-              if (typeof r === "string") return self.__bili_filter(r);
-              if (r && typeof r === "object" && isApiUrl(u)) {
-                if (!state.cfgLoaded) readCfg();
-                if (cfg.filterFeedAds || cfg.filterPromotedVideos || (isFeedUrl(u) && (hasBlockRules() || cfg.hideLivePgcCards))) {
-                  scrubFeed(r, isFeedUrl(u));
-                }
-                if (isReplyUrl(u) && cfg.hideCommentAds) {
-                  scrubComments(r);
-                }
-                if (cfg.cdnHost && isPlayurlUrl(u)) scrubPlayurl(r);
-              }
-            } catch (e) {}
+            if (typeof r === "string") return filterText(r);
+            if (api && r && typeof r === "object" && r !== doneObj) {
+              doneObj = r;
+              try { rewriteObject(r, u); } catch (e) {}
+            }
             return r;
           },
         });
       }
-      Object.defineProperty(self, "__bili_filter", {
-        configurable: true,
-        enumerable: false,
-        value(t) {
-          try {
-            const u = self.__bili_url || self.responseURL;
-            if (!isApiUrl(u)) return t;
-            return rewrite(t, u);
-          } catch (e) {
-            return t;
-          }
-        },
-      });
       arguments[1] = u;
     } catch (e) {}
     return xo.apply(this, arguments);

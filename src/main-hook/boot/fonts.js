@@ -7,39 +7,51 @@ const { log } = require("./log");
 
 let fontsCache = null;
 
+// PowerShell + GDI+ returns real font family names (localized, including
+// families whose names contain spaces); reg.exe is only a fallback.
+const PS_ARGS = ["-NoProfile", "-NonInteractive", "-Command",
+  "Add-Type -AssemblyName System.Drawing;" +
+  "[Console]::OutputEncoding=[Text.Encoding]::UTF8;" +
+  "(New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name } | ConvertTo-Json -Compress"];
+const PS_OPTS = { encoding: "utf8", windowsHide: true, timeout: 20000 };
+
+function addName(families, raw) {
+  if (!raw || typeof raw !== "string") return;
+  const name = raw.replace(/\s*\((TrueType|OpenType|All res)\)\s*$/i, "").trim();
+  for (const part of name.split("&")) {
+    const family = part.trim();
+    if (family && family.charAt(0) !== "@") families.add(family);
+  }
+}
+
+function parsePowerShell(out) {
+  const families = new Set();
+  const parsed = JSON.parse(String(out));
+  for (const name of Array.isArray(parsed) ? parsed : [parsed]) addName(families, name);
+  return families;
+}
+
+// Fill the cache off the main thread so startup never waits on PowerShell;
+// systemFonts() still enumerates synchronously if asked before this finishes.
+function warmFonts() {
+  cp.execFile("powershell.exe", PS_ARGS, PS_OPTS, function (err, out) {
+    if (fontsCache || err) return;
+    try {
+      const families = parsePowerShell(out);
+      if (families.size > 0) setCache(families, "(powershell, async)");
+    } catch (e) {}
+  });
+}
+
 function systemFonts() {
   if (fontsCache) return fontsCache;
-  const families = new Set();
-
-  function addName(raw) {
-    if (!raw || typeof raw !== "string") return;
-    const name = raw.replace(/\s*\((TrueType|OpenType|All res)\)\s*$/i, "").trim();
-    for (const part of name.split("&")) {
-      const family = part.trim();
-      if (family && family.charAt(0) !== "@") families.add(family);
-    }
-  }
-
-  // PowerShell + GDI+ returns real font family names (localized, including
-  // families whose names contain spaces); reg.exe is only a fallback.
-  let usedPowerShell = false;
+  let families = new Set();
   try {
-    const script =
-      "Add-Type -AssemblyName System.Drawing;" +
-      "[Console]::OutputEncoding=[Text.Encoding]::UTF8;" +
-      "(New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name } | ConvertTo-Json -Compress";
-    const out = cp.execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 20000,
-    });
-    const parsed = JSON.parse(String(out));
-    const names = Array.isArray(parsed) ? parsed : [parsed];
-    for (const name of names) addName(name);
-    usedPowerShell = families.size > 0;
+    families = parsePowerShell(cp.execFileSync("powershell.exe", PS_ARGS, PS_OPTS));
   } catch (e) {
     log("powershell font enumeration failed:", e && e.message);
   }
+  const usedPowerShell = families.size > 0;
 
   if (!usedPowerShell) {
     const roots = [
@@ -55,14 +67,17 @@ function systemFonts() {
         });
         for (const line of String(out).split(/\r?\n/)) {
           const m = line.match(/^\s{4}(.+?)\s{2,}REG_\w+\s{2,}(.+)$/);
-          if (m) addName(m[1]);
+          if (m) addName(families, m[1]);
         }
       } catch (e) {
         log("reg font enumeration failed:", root, e && e.message);
       }
     }
   }
+  return setCache(families, usedPowerShell ? "(powershell)" : "(reg)");
+}
 
+function setCache(families, source) {
   fontsCache = Array.from(families)
     .sort(function (a, b) { return a.localeCompare(b, "zh-CN"); })
     .map(function (family) {
@@ -80,7 +95,7 @@ function systemFonts() {
         hrefs: [],
       };
     });
-  log("system fonts discovered:", fontsCache.length, usedPowerShell ? "(powershell)" : "(reg)");
+  log("system fonts discovered:", fontsCache.length, source);
   return fontsCache;
 }
 
@@ -93,4 +108,4 @@ function isSysFont(font) {
   return !!(font && typeof font.id === "string" && font.id.indexOf("sysfont_") === 0);
 }
 
-module.exports = { systemFonts, augmentFonts, isSysFont };
+module.exports = { warmFonts, augmentFonts, isSysFont };

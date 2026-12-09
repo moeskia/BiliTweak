@@ -29,9 +29,6 @@ function isAdDropped(x) {
   return promoted ? cfg.filterPromotedVideos : cfg.filterFeedAds;
 }
 
-// Second pass: add extra JSON/CSS rule groups keyed by future toggle names.
-const EXTRA_RULES = {};
-
 function hasBlockRules() {
   return (cfg.blockKeywords.length > 0) || (cfg.blockUpNames.length > 0) || (cfg.blockReasons.length > 0) ||
     (cfg.blockMids.length > 0) || (cfg.minDuration > 0) || (cfg.minViews > 0) || (cfg.maxAgeDays > 0);
@@ -118,15 +115,11 @@ function isLivePgcItem(x) {
 function scrubFeed(j, blockOk) {
   if (!j || typeof j !== "object") return false;
   let changed = false;
+  const keep = (x) => !isAdDropped(x) && !(blockOk && ((cfg.hideLivePgcCards && isLivePgcItem(x)) || isBlocked(x)));
   // data may be a direct array (e.g. archive/related) or an object with item/items/list
   if (Array.isArray(j.data)) {
     const before = j.data.length;
-    const kept = j.data.filter((x) => {
-      if (isAdDropped(x)) return false;
-      if (blockOk && cfg.hideLivePgcCards && isLivePgcItem(x)) return false;
-      if (blockOk && isBlocked(x)) return false;
-      return true;
-    });
+    const kept = j.data.filter(keep);
     if (kept.length !== before) { j.data = kept; changed = true; }
   }
   for (const d of [j.data, j]) {
@@ -135,12 +128,7 @@ function scrubFeed(j, blockOk) {
     for (const k of ["item", "items", "list"]) {
       if (Array.isArray(d[k])) {
         const before = d[k].length;
-        const kept = d[k].filter((x) => {
-          if (isAdDropped(x)) return false;
-          if (blockOk && cfg.hideLivePgcCards && isLivePgcItem(x)) return false;
-          if (blockOk && isBlocked(x)) return false;
-          return true;
-        });
+        const kept = d[k].filter(keep);
         if (kept.length !== before) { d[k] = kept; changed = true; }
       }
     }

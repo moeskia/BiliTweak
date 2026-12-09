@@ -22,4 +22,13 @@ async function connect(onEvent, fallbackToFirst) {
   return { send, close: () => ws.close() };
 }
 
-module.exports = { connect };
+// Runtime.evaluate by value; throws on protocol errors and page exceptions, returns the RemoteObject.
+async function evaluate(send, expression) {
+  const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true });
+  if (r.error) throw new Error(r.error.message);
+  const ex = r.result && r.result.exceptionDetails;
+  if (ex) throw new Error(ex.exception && ex.exception.description || ex.text);
+  return (r.result && r.result.result) || {};
+}
+
+module.exports = { connect, evaluate };

@@ -9,7 +9,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { connect } = require("./cdp");
+const { connect, evaluate } = require("./cdp");
 
 const args = process.argv.slice(2);
 const only = args[0] === "--only" ? args[1] || "" : "";
@@ -26,15 +26,7 @@ function concise(value) {
 }
 
 async function ev(expression, target = main) {
-  const response = await target.send("Runtime.evaluate", {
-    expression, awaitPromise: true, returnByValue: true, userGesture: true,
-  });
-  if (response.error) throw new Error(response.error.message);
-  if (response.result && response.result.exceptionDetails) {
-    const detail = response.result.exceptionDetails;
-    throw new Error(detail.exception && detail.exception.description || detail.text);
-  }
-  return response.result && response.result.result ? response.result.result.value : undefined;
+  return (await evaluate(target.send, expression)).value;
 }
 
 async function waitFor(expression, ms = 5000, target = main) {

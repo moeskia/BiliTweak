@@ -72,34 +72,39 @@ function isPlayurlUrl(u) {
 function isApiUrl(u) {
   if (typeof u !== "string") return false;
   return (
-    u.indexOf("/top/feed") !== -1 ||
+    isFeedUrl(u) ||
     u.indexOf("/web-interface/") !== -1 ||
-    u.indexOf("/index/top") !== -1 ||
-    u.indexOf("/x/v2/feed") !== -1 ||
     u.indexOf("/pgc/page/index") !== -1 ||
     u.indexOf("business_card") !== -1 ||
     isReplyUrl(u) || isPlayurlUrl(u)
   );
 }
 
+// text enables the cheap regex prefilters; already-parsed XHR responses pass null and skip them.
+function scrubJson(j, url, text) {
+  if (!state.cfgLoaded) readCfg();
+  const hit = (re) => text === null || re.test(text);
+  const feed = isFeedUrl(url);
+  let changed = false;
+  if (((cfg.filterFeedAds || cfg.filterPromotedVideos) && hit(HIT_HINT) ||
+      feed && (hasBlockRules() || cfg.hideLivePgcCards)) && scrubFeed(j(), feed)) changed = true;
+  if (isReplyUrl(url) && cfg.hideCommentAds && hit(REPLY_HIT) && scrubComments(j())) changed = true;
+  if (cfg.cdnHost && isPlayurlUrl(url) && scrubPlayurl(j())) changed = true;
+  return changed;
+}
+
 function rewrite(text, url) {
   if (typeof text !== "string") return text;
-  if (!state.cfgLoaded) readCfg();
-  const feed = isFeedUrl(url), reply = isReplyUrl(url);
-  const needAd = (cfg.filterFeedAds || cfg.filterPromotedVideos) && HIT_HINT.test(text);
-  const needFeedRules = feed && (hasBlockRules() || cfg.hideLivePgcCards);
-  const needReply = reply && cfg.hideCommentAds && REPLY_HIT.test(text);
-  const needPlayurl = cfg.cdnHost && isPlayurlUrl(url);
-  if (!needAd && !needFeedRules && !needReply && !needPlayurl) return text;
   try {
-    const j = JSON.parse(text);
-    let changed = false;
-    if ((needAd || needFeedRules) && scrubFeed(j, feed)) changed = true;
-    if (needReply && scrubComments(j)) changed = true;
-    if (needPlayurl && scrubPlayurl(j)) changed = true;
-    if (changed) return JSON.stringify(j);
+    let parsed;
+    const j = () => parsed || (parsed = JSON.parse(text));
+    if (scrubJson(j, url, text)) return JSON.stringify(parsed);
   } catch (e) {}
   return text;
+}
+
+function rewriteObject(obj, url) {
+  scrubJson(() => obj, url, null);
 }
 
 // Feature 4: blockTelemetry — suppress data.bilibili.com logging endpoints
@@ -112,4 +117,4 @@ function isTelemetryUrl(u) {
   );
 }
 
-module.exports = { isFeedUrl, isReplyUrl, scrubPlayurl, isPlayurlUrl, isApiUrl, rewrite, isTelemetryUrl };
+module.exports = { isApiUrl, rewrite, rewriteObject, isTelemetryUrl };

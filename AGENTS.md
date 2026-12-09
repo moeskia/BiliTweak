@@ -62,7 +62,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 - `ipc.js`：`resultTransform(channel)`：调用原监听器后改写返回值的通道
 - `ipc.js`：`wrapAsyncHandler` / `wrapSyncHandler`：分别包装 `ipcMain.handle` 和 `ipcMain.on`
 - `version.js`：`applyUpdaterVersion()`：同步 electron-updater 的 `currentVersion`
-- `fonts.js`：`systemFonts()` / `augmentFonts()` / `isSysFont()`：字体枚举与虚拟字体条目
+- `fonts.js`：`warmFonts()` / `systemFonts()` / `augmentFonts()` / `isSysFont()`：字体枚举（启动时异步预热，未就绪时同步兜底）与虚拟字体条目
 - `inject.js`：`ensure(wc)` / `evalNow(wc)`：对 webContents 注册文档开始注入，并对已加载的页面立即执行一次
 
 ### tweak-inject.js 关键函数

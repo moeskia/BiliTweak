@@ -5,20 +5,19 @@
  */
 "use strict";
 const fs = require("fs");
-const { connect } = require("./cdp");
+const { connect, evaluate } = require("./cdp");
 
 async function main() {
   const file = process.argv[2];
   if (!file) throw new Error("usage: node tools/cdp-run-file.js <file.js>");
   const source = fs.readFileSync(file, "utf8");
   const { send, close } = await connect();
-  const r = await send("Runtime.evaluate", { expression: source, returnByValue: true, awaitPromise: true, userGesture: true });
-  const rr = r.result || {};
-  if (rr.exceptionDetails) {
-    console.log("EXCEPTION", rr.exceptionDetails.text, rr.exceptionDetails.exception && rr.exceptionDetails.exception.description);
+  try {
+    const r = await evaluate(send, source);
+    console.log("OK", r.type || "no-result");
+  } catch (e) {
+    console.log("EXCEPTION", e.message);
     process.exitCode = 1;
-  } else {
-    console.log("OK", rr.result ? rr.result.type : "no-result");
   }
   close();
 }

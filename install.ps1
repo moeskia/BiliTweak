@@ -83,10 +83,7 @@ if ($node) {
 }
 
 $dll = Join-Path $root "dist\version.dll"
-if (-not (Test-Path $dll)) {
-  $alt = Join-Path $root "out\version.dll"
-  if (Test-Path $alt) { $dll = $alt } else { throw "version.dll not built; run build.ps1 first" }
-}
+if (-not (Test-Path $dll)) { throw "version.dll not built; run build.ps1 first" }
 function Test-BiliDll([string]$Path) {
   if (-not (Test-Path $Path)) { return $false }
   try {

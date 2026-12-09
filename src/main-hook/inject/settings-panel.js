@@ -1,7 +1,7 @@
 "use strict";
 const { SETTINGS, GROUPS, SB_SERVERS } = require("../shared/settings-schema");
 const { cfg, state, bridge, readCfg } = require("./config");
-const { SIDEBAR_KEYS, HOME_TAB_KEYS, applyStyles, applyVersion } = require("./styles");
+const { applyStyles, applyVersion } = require("./styles");
 const { applyConfiguredFont, applyFontVar } = require("./page");
 const { probeServers } = require("./sponsorblock");
 
@@ -193,6 +193,8 @@ function populateSbServers(sec) {
       });
       pop.appendChild(option);
     }
+    // later updates come from clicks, probes, open and syncEnhanceSection
+    renderSbServers(sec);
   }
   if (!sec.__bilaSbBound) {
     sec.__bilaSbBound = true;
@@ -228,22 +230,10 @@ function populateSbServers(sec) {
       });
     }
   }
-  renderSbServers(sec);
-}
-
-function syncSbServer(sec) {
-  renderSbServers(sec);
 }
 
 function statusHtml(group) {
   return `<span class="b_text text3" data-bila-status="${group}"></span>`;
-}
-
-function saveButton(group) {
-  return `<div class="bila-group-actions mt_sm">
-  ${statusHtml(group)}
-  <button type="button" class="vui_button" data-bila-save="${group}">保存</button>
-</div>`;
 }
 
 function buildEnhanceSection() {
@@ -521,7 +511,7 @@ function syncEnhanceSection(sec) {
           });
           break;
         case "dropdown":
-          syncSbServer(sec);
+          renderSbServers(sec);
           break;
       }
     }

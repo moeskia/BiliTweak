@@ -1,5 +1,4 @@
 "use strict";
-const { SETTINGS } = require("../shared/settings-schema");
 const { cfg, bridge } = require("./config");
 
 
@@ -97,58 +96,36 @@ const CSS_GAME = `
 li.sidebar-game,li[data-fold-key="game"]{display:none!important}
 `;
 
-const SIDEBAR_KEYS = SETTINGS.find((entry) => entry.key === "hideSidebarKeys").options.map((option) => ({
-  key: option.value,
-  label: option.label,
-}));
-
-const HOME_TAB_KEYS = SETTINGS.find((entry) => entry.key === "hideHomeTabs").options.map((option) => ({
-  key: option.value,
-  label: option.label,
-}));
-
 // Feature 2: hidePlayerOverlays — end-screen recommendation wall, charge, follow overlays
 const CSS_PLAYER = `
 .bpx-player-ending-related,.bpx-player-ending-functions-electric,.bpx-player-ending-functions-upinfo{display:none!important}
 `;
 
-function ensureStyle(id, css) {
+// empty css removes the <style> element
+function syncStyle(id, css) {
   try {
     let el = document.getElementById(id);
+    if (!css) {
+      if (el) el.remove();
+      return;
+    }
     if (!el) {
       el = document.createElement("style");
       el.id = id;
       (document.head || document.documentElement).appendChild(el);
     }
     if (el.textContent !== css) el.textContent = css;
-    return el;
-  } catch (e) { return null; }
-}
-
-function removeStyle(id) {
-  try {
-    const el = document.getElementById(id);
-    if (el) el.remove();
   } catch (e) {}
 }
 
 function applyStyles() {
-  ensureStyle("bila-enhance-style", CSS_BASE);
-  ensureStyle("bila-sb-style", CSS_SPONSOR);
-  if (cfg.hidePageAds) ensureStyle("bila-ad-style", CSS_ADS);
-  else removeStyle("bila-ad-style");
-  if (cfg.hideGameEntry) ensureStyle("bila-game-style", CSS_GAME);
-  else removeStyle("bila-game-style");
-  if (cfg.hideSidebarKeys.length) {
-    const css = cfg.hideSidebarKeys.map((k) => 'li[data-fold-key="' + k + '"]{display:none!important}').join("\n");
-    ensureStyle("bila-sidebar-style", css);
-  } else {
-    removeStyle("bila-sidebar-style");
-  }
-  if (cfg.hidePlayerOverlays) ensureStyle("bila-player-style", CSS_PLAYER);
-  else removeStyle("bila-player-style");
-  if (cfg.customCss) ensureStyle("bila-user-css", cfg.customCss);
-  else removeStyle("bila-user-css");
+  syncStyle("bila-enhance-style", CSS_BASE);
+  syncStyle("bila-sb-style", CSS_SPONSOR);
+  syncStyle("bila-ad-style", cfg.hidePageAds ? CSS_ADS : "");
+  syncStyle("bila-game-style", cfg.hideGameEntry ? CSS_GAME : "");
+  syncStyle("bila-sidebar-style", cfg.hideSidebarKeys.map((k) => 'li[data-fold-key="' + k + '"]{display:none!important}').join("\n"));
+  syncStyle("bila-player-style", cfg.hidePlayerOverlays ? CSS_PLAYER : "");
+  syncStyle("bila-user-css", cfg.customCss);
 }
 
 
@@ -187,4 +164,4 @@ function applyVersion() {
 }
 
 
-module.exports = { SIDEBAR_KEYS, HOME_TAB_KEYS, applyStyles, sweepAds, applyVersion };
+module.exports = { applyStyles, sweepAds, applyVersion };
