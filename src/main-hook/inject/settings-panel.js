@@ -273,7 +273,11 @@ function buildEnhanceSection() {
   </div>
   <div class="bila-field">
     <p class="b_text text2">伪装版本号（留空使用真实版本）：</p>
-    <input type="text" class="vui_input text1 mt_sm" data-bila="fakever" placeholder="例如 1.21.0" style="width:240px;max-width:100%">
+    <div class="bila-inline mt_sm">
+      <input type="text" class="vui_input text1" data-bila="fakever" placeholder="例如 1.21.0" style="width:240px;max-width:100%">
+      <button type="button" class="vui_button" data-bila-save="basic">保存</button>
+      ${statusHtml("basic")}
+    </div>
   </div>
 </div>
 <p class="b_text text3 bila-cdn-hint">保存后对新打开的视频生效</p>
@@ -283,18 +287,17 @@ function buildEnhanceSection() {
     <span class="vui_checkbox--input-box"></span>
   </span>
   <span class="vui_checkbox--label">禁止检查 / 下载更新</span>
-</label>
-${saveButton(group.id)}` : group.id === "page" ? "" : group.id === "sponsor" ? `
+</label>` : group.id === "page" ? "" : group.id === "sponsor" ? `
 <p class="b_text text2">数据服务器（点击选项立即保存）：</p>
 <div class="bila-sb-server-row mt_sm">
   <div class="bila-dropdown">
-    <button type="button" class="vui_button dropdown_select--button mt_sm p_relative fs_4 text_ellipsis text_left" data-bila="sb-server-btn">
+    <button type="button" class="vui_button dropdown_select--button p_relative fs_4 text_ellipsis text_left" data-bila="sb-server-btn">
       <span data-bila="sb-server-label">主站 SG</span>
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" class="dropdown_select--button--icon rotate_90 p_absolute"><path fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="145.067" stroke="currentColor" d="m341.333 170.667 341.334 341.332-341.334 341.335"></path></svg>
     </button>
     <div class="bila-dropdown-pop" data-bila="sb-server-pop"></div>
   </div>
-  <button type="button" class="vui_button mt_sm" data-bila="sb-speedtest">测速</button>
+  <button type="button" class="vui_button" data-bila="sb-speedtest">测速</button>
 </div>` : group.id === "block" ? `
 <div class="bila-block-grid">
   <div><p class="b_text text3">标题关键字（每行一个；/正则/flags 形式按正则匹配）</p><textarea class="vui_input text1 mt_sm" data-bila="block-keywords" rows="3" placeholder="每行一个关键字或 /pattern/flags"></textarea></div>

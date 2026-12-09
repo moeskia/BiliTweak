@@ -57,6 +57,8 @@ html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-enhance .bila-field .mt_sm{margin-top:5px}
 .bila-enhance .bila-cdn-hint{margin:5px 0 0}
 .bila-enhance .bila-field>.vui_input{display:block}
+.bila-enhance .bila-inline{display:flex;align-items:center;gap:8px}
+.bila-enhance .bila-inline [data-bila-status]:empty{display:none}
 .bila-enhance [data-bila-status]{font-size:14px}
 .bila-enhance.bila-narrow .bila-block-grid,
 .bila-enhance.bila-narrow .bila-toggle-grid{grid-template-columns:1fr}
@@ -72,10 +74,10 @@ const CSS_SPONSOR = `
 .bila-sb-notice .bila-sb-undo:hover{border-color:#fff}
 .bila-sb-skip{position:absolute;right:20px;bottom:60px;z-index:100;padding:8px 12px;border-radius:4px;border:1px solid #999;background:rgba(0,0,0,.1);color:var(--text1,#18191c);font-size:14px;cursor:pointer}
 .bila-sb-skip:hover{background:rgba(99,99,99,.3);border-color:#fff}
-.bila-enhance .bila-sb-server-row{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.bila-enhance .bila-sb-server-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .bila-enhance .bila-sb-server-row .bila-dropdown{width:380px;max-width:100%}
 .bila-enhance .bila-sb-server-row .bila-dropdown .dropdown_select--button{width:100%}
-.bila-enhance .bila-sb-server-row .dropdown_select--option-title{font-size:14px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bila-enhance .bila-dropdown-pop .dropdown_select--option-title{font-size:14px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 `;
 
 const CSS_ADS = `
