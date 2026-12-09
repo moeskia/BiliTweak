@@ -205,7 +205,10 @@ async function run() {
       const s = document.querySelector(".bila-enhance");
       return {
         toggles: [...s.querySelectorAll("[data-bila-toggle]")].map(e => e.getAttribute("data-bila-toggle")),
-        inputs: ["fakever", "cdn-host", "custom-css", "save"].map(k => !!s.querySelector('[data-bila="' + k + '"]')),
+        inputs: ["fakever", "cdn-host", "custom-css"].map(k => !!s.querySelector('[data-bila="' + k + '"]')),
+        saves: [...s.querySelectorAll("[data-bila-save]")].map(e => e.dataset.bilaSave).sort(),
+        globalSave: !!s.querySelector('[data-bila="save"]'),
+        statuses: [...s.querySelectorAll("[data-bila-status]")].map(e => e.dataset.bilaStatus).sort(),
         sides: s.querySelectorAll("[data-bila-side]").length,
         tabs: s.querySelectorAll("[data-bila-hometab]").length,
       };
@@ -214,6 +217,9 @@ async function run() {
     const settings = await getData();
     for (const key of dom.toggles) assert(key in settings && typeof settings[key] === "boolean", `unknown toggle ${key}`);
     assert(dom.inputs.every(Boolean), `required inputs missing: ${concise(dom.inputs)}`);
+    assert.deepStrictEqual(dom.saves, ["advanced", "basic", "block"], "group save buttons differ");
+    assert.deepStrictEqual(dom.statuses, ["ads", "advanced", "basic", "block", "page", "privacy"], "group status spans differ");
+    assert.strictEqual(dom.globalSave, false, "global save button remains");
     assert.strictEqual(dom.sides, 6, "sidebar toggle count");
     assert.strictEqual(dom.tabs, 4, "home tab toggle count");
   });
@@ -239,37 +245,52 @@ async function run() {
     }
   });
 
-  await check("panel.save", async () => {
+  await check("panel.toggle.instant", async () => {
     const before = await getData();
     const expected = !before.cleanShareLinks;
     try {
+      await ev(`document.querySelector('[data-bila-toggle="cleanShareLinks"]').closest("label").click()`);
+      await waitFor(`biliBridgePc.callNativeSync("store/getData", "bilienhance.settings").cleanShareLinks === ${expected}`, 2000);
+      assert.strictEqual((await getData()).cleanShareLinks, expected);
+      assert.strictEqual(await ev(`document.querySelector('[data-bila-status="privacy"]').textContent`), "已保存");
+    } finally { await setData({ cleanShareLinks: before.cleanShareLinks }); }
+  });
+
+  await check("panel.group.save", async () => {
+    const before = await getData();
+    try {
       await ev(`(() => {
-        const input = document.querySelector('[data-bila-toggle="cleanShareLinks"]');
-        input.closest("label").click();
         const fake = document.querySelector('[data-bila="fakever"]');
         fake.focus(); fake.value = "8.8.8";
         fake.dispatchEvent(new Event("input", { bubbles: true }));
         fake.dispatchEvent(new Event("change", { bubbles: true }));
-        document.querySelector('[data-bila="save"]').click();
+        const keywords = document.querySelector('[data-bila="block-keywords"]');
+        keywords.focus(); keywords.value = "selftest-group-save";
+        keywords.dispatchEvent(new Event("input", { bubbles: true }));
+        document.querySelector('[data-bila-save="basic"]').click();
         return true;
       })()`);
-      await waitFor(`document.querySelector('[data-bila="save-status"]')?.textContent === "已保存"`);
-      const saved = await getData();
-      assert.strictEqual(saved.cleanShareLinks, expected);
-      assert.strictEqual(saved.fakeVersion, "8.8.8");
+      await waitFor(`biliBridgePc.callNativeSync("store/getData", "bilienhance.settings").fakeVersion === "8.8.8"`, 2000);
+      assert.deepStrictEqual((await getData()).blockKeywords, before.blockKeywords, "keywords saved before block save");
+      await ev(`document.querySelector('[data-bila-save="block"]').click()`);
+      await waitFor(`biliBridgePc.callNativeSync("store/getData", "bilienhance.settings").blockKeywords.includes("selftest-group-save")`, 2000);
+      assert.deepStrictEqual((await getData()).blockKeywords, ["selftest-group-save"]);
     } finally {
-      await setData({ cleanShareLinks: before.cleanShareLinks, fakeVersion: before.fakeVersion });
+      await setData({ fakeVersion: before.fakeVersion, blockKeywords: before.blockKeywords });
     }
+    await ev(`document.querySelector('[data-bila="block-keywords"]').blur()`);
+    await setData({ blockKeywords: before.blockKeywords });
+    assert.strictEqual(await ev(`document.querySelector('[data-bila="block-keywords"]').value`), before.blockKeywords.join("\n"));
     await navigate("#/page/home/recommends");
     await navigate("#/page/settings");
     await waitFor(`document.querySelector(".bila-enhance")`, 10000);
     await sleep(300);
     const restored = await ev(`({
-      clean: document.querySelector('[data-bila-toggle="cleanShareLinks"]').checked,
       fake: document.querySelector('[data-bila="fakever"]').value,
+      keywords: document.querySelector('[data-bila="block-keywords"]').value,
     })`);
-    assert.strictEqual(restored.clean, before.cleanShareLinks, "restored toggle not shown");
     assert.strictEqual(restored.fake, before.fakeVersion, "restored fakeVersion not shown");
+    assert.strictEqual(restored.keywords, before.blockKeywords.join("\n"), "restored keywords not shown");
   });
 
   await check("panel.dropdown", async () => {

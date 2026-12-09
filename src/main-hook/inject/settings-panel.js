@@ -1,5 +1,5 @@
 "use strict";
-const { SETTINGS } = require("../shared/settings-schema");
+const { SETTINGS, GROUPS } = require("../shared/settings-schema");
 const { cfg, state, bridge, readCfg } = require("./config");
 const { SIDEBAR_KEYS, HOME_TAB_KEYS, applyStyles, applyVersion } = require("./styles");
 const { applyConfiguredFont, applyFontVar } = require("./page");
@@ -7,12 +7,16 @@ const { applyConfiguredFont, applyFontVar } = require("./page");
 
 /* ------------------------------------------------------------------ settings panel */
 
-const FEATURE_TOGGLES = SETTINGS.filter((entry) => entry.ui === "toggle");
+const SAVE_GROUPS = ["basic", "block", "advanced"];
 
-function status(sec, key, text) {
+function status(sec, group, text) {
   try {
-    const el = sec.querySelector('[data-bila="' + key + '"]');
-    if (el) el.textContent = text || "";
+    const el = sec.querySelector('[data-bila-status="' + group + '"]');
+    if (el) {
+      clearTimeout(el.__bilaTimer);
+      el.textContent = text || "";
+      if (text === "已保存") el.__bilaTimer = setTimeout(() => { el.textContent = ""; }, 1500);
+    }
   } catch (e) {}
 }
 
@@ -107,18 +111,18 @@ function populateFonts(sec) {
 async function selectFont(sec, font) {
   const b = bridge();
   if (!b) return;
-  status(sec, "font-status", "正在切换…");
+  status(sec, "basic", "正在切换…");
   try {
     await b.callNative("config/setSystemFont", font);
     sec.__bilaFontId = font.id;
     sec.__bilaFontName = font.name || font.id;
     state.expectedFontData = font.dataFont || "";
     renderFontChoice(sec);
-    status(sec, "font-status", "已切换：" + sec.__bilaFontName);
+    status(sec, "basic", "已切换：" + sec.__bilaFontName);
     applyConfiguredFont(true);
     applyFontVar();
   } catch (e) {
-    status(sec, "font-status", "切换失败");
+    status(sec, "basic", "切换失败");
   }
 }
 
@@ -132,53 +136,26 @@ const CDN_HOSTS = [
   { label: "upos-hz-mirrorakam.akamaized.net", host: "upos-hz-mirrorakam.akamaized.net" },
 ];
 
+function statusHtml(group) {
+  return `<span class="b_text text3" data-bila-status="${group}"></span>`;
+}
+
+function saveButton(group) {
+  return `<div class="bila-group-actions mt_sm">
+  ${statusHtml(group)}
+  <button type="button" class="vui_button" data-bila-save="${group}">保存</button>
+</div>`;
+}
+
 function buildEnhanceSection() {
   const sec = document.createElement("div");
   sec.className = "settings_content--item bila-enhance";
 
-  let toggleHtml = "";
-  for (const t of FEATURE_TOGGLES) {
-    toggleHtml += `
-<label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
-  <span class="vui_checkbox--input">
-    <input type="checkbox" class="vui_checkbox--input-original" data-bila-toggle="${t.key}">
-    <span class="vui_checkbox--input-box"></span>
-  </span>
-  <span class="vui_checkbox--label">${t.label}</span>
-</label>`;
-  }
-
-  let sidebarHtml = "";
-  const sidebar = SETTINGS.find((entry) => entry.key === "hideSidebarKeys");
-  for (const option of sidebar.options) {
-    sidebarHtml += `
-<label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
-  <span class="vui_checkbox--input">
-    <input type="checkbox" class="vui_checkbox--input-original" ${sidebar.ui.attr}="${option.value}">
-    <span class="vui_checkbox--input-box"></span>
-  </span>
-  <span class="vui_checkbox--label">${option.label}</span>
-</label>`;
-  }
-
-  let homeTabHtml = "";
-  const homeTabs = SETTINGS.find((entry) => entry.key === "hideHomeTabs");
-  for (const option of homeTabs.options) {
-    homeTabHtml += `
-<label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
-  <span class="vui_checkbox--input">
-    <input type="checkbox" class="vui_checkbox--input-original" ${homeTabs.ui.attr}="${option.value}">
-    <span class="vui_checkbox--input-box"></span>
-  </span>
-  <span class="vui_checkbox--label">${option.label}</span>
-</label>`;
-  }
-
-  sec.innerHTML = `
-<h4 class="b_text mt_0">增强设置</h4>
-<p class="b_text text3 mt_sm" data-bila="compat-warn" style="display:none;color:var(--brand_pink,#fb7299)"></p>
-<div class="mt_md">
-<p class="b_text text2">字体选择：（支持系统任意字体）</p>
+  let groupHtml = "";
+  for (const group of GROUPS) {
+    groupHtml += `<div class="mt_md" data-bila-group="${group.id}">
+<p class="b_text text2 bila-group-title">${group.title}：${SAVE_GROUPS.includes(group.id) ? "" : statusHtml(group.id)}</p>
+<div class="bila-group-content mt_sm">${group.id === "basic" ? `<p class="b_text text2">字体选择（支持系统任意字体）：</p>
 <div class="bila-dropdown">
   <button type="button" class="vui_button dropdown_select--button mt_sm p_relative fs_4 text_ellipsis text_left" data-bila="font-btn">
     <span data-bila="font-label">系统默认</span>
@@ -186,10 +163,21 @@ function buildEnhanceSection() {
   </button>
   <div class="bila-dropdown-pop" data-bila="font-pop"></div>
 </div>
-<span class="b_text text3" data-bila="font-status"></span>
+<div class="bila-basic-row mt_md">
+  <div class="bila-field">
+    <p class="b_text text2">视频 CDN 线路（留空使用默认）：</p>
+    <div class="bila-dropdown mt_sm">
+      <input type="text" class="vui_input" data-bila="cdn-host" placeholder="例如 upos-sz-mirrorcos.bilivideo.com">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" class="dropdown_select--button--icon rotate_90 p_absolute"><path fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="145.067" stroke="currentColor" d="m341.333 170.667 341.334 341.332-341.334 341.335"></path></svg>
+      <div class="bila-dropdown-pop" data-bila="cdn-pop"></div>
+    </div>
+  </div>
+  <div class="bila-field">
+    <p class="b_text text2">伪装版本号（留空使用真实版本）：</p>
+    <input type="text" class="vui_input text1 mt_sm" data-bila="fakever" placeholder="例如 1.21.0" style="width:240px;max-width:100%">
+  </div>
 </div>
-<div class="mt_md">
-<p class="b_text text2">自动更新：</p>
+<p class="b_text text3 bila-cdn-hint">保存后对新打开的视频生效</p>
 <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
   <span class="vui_checkbox--input">
     <input type="checkbox" class="vui_checkbox--input-original" data-bila="noupdate">
@@ -197,77 +185,98 @@ function buildEnhanceSection() {
   </span>
   <span class="vui_checkbox--label">禁止检查 / 下载更新</span>
 </label>
+${saveButton(group.id)}` : group.id === "page" ? "" : group.id === "block" ? `
+<div class="bila-block-grid">
+  <div><p class="b_text text3">标题关键字（每行一个；/正则/flags 形式按正则匹配）</p><textarea class="vui_input text1 mt_sm" data-bila="block-keywords" rows="3" placeholder="每行一个关键字或 /pattern/flags"></textarea></div>
+  <div><p class="b_text text3">UP 主名（每行一个；/正则/flags 形式按正则匹配）</p><textarea class="vui_input text1 mt_sm" data-bila="block-upnames" rows="3" placeholder="每行一个 UP 主名或 /pattern/flags"></textarea></div>
+  <div><p class="b_text text3">推荐理由（如“已关注”“1万点赞”；同样支持正则）</p><textarea class="vui_input text1 mt_sm" data-bila="block-reasons" rows="3" placeholder="每行一个推荐理由或 /pattern/flags"></textarea></div>
+  <div><p class="b_text text3">UP 主 mid（每行一个数字）</p><textarea class="vui_input text1 mt_sm" data-bila="block-mids" rows="3" placeholder="每行一个 mid"></textarea></div>
 </div>
-<div class="mt_md">
-<p class="b_text text2">伪装版本号（留空使用真实版本）：</p>
-<div class="flex_start mt_sm">
-  <input type="text" class="vui_input text1" data-bila="fakever" placeholder="例如 1.21.0" style="width:240px;max-width:100%">
+<div class="bila-number-row mt_sm">
+  <label class="b_text text3">最短时长（秒，0 关闭）：<input type="text" class="vui_input text1" data-bila="min-duration" placeholder="0"></label>
+  <label class="b_text text3">最低播放量（0 关闭）：<input type="text" class="vui_input text1" data-bila="min-views" placeholder="0"></label>
+  <label class="b_text text3">最长发布天数（0 关闭）：<input type="text" class="vui_input text1" data-bila="max-age-days" placeholder="0"></label>
 </div>
-</div>
-<div class="mt_md">
-<p class="b_text text2">视频 CDN 线路（留空使用默认）：</p>
-<div class="bila-dropdown mt_sm">
-  <input type="text" class="vui_input" data-bila="cdn-host" placeholder="例如 upos-sz-mirrorcos.bilivideo.com">
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" class="dropdown_select--button--icon rotate_90 p_absolute"><path fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="145.067" stroke="currentColor" d="m341.333 170.667 341.334 341.332-341.334 341.335"></path></svg>
-  <div class="bila-dropdown-pop" data-bila="cdn-pop"></div>
-</div>
-<p class="b_text text3 mt_sm">保存后对新打开的视频生效</p>
-</div>
-<div class="mt_md">
-<p class="b_text text2">过滤与界面<span class="b_text text3" style="margin-left:8px">部分选项重启后生效</span></p>
-${toggleHtml}
-<p class="b_text text2 mt_md">侧栏精简：</p>
-${sidebarHtml}
-<p class="b_text text2 mt_md">首页顶部标签：</p>
-${homeTabHtml}
-</div>
-<div class="mt_md">
-<p class="b_text text2">推荐屏蔽：</p>
-<p class="b_text text3 mt_sm">标题关键字（每行一个；/正则/flags 形式按正则匹配）</p>
-<textarea class="vui_input text1 mt_sm" data-bila="block-keywords" rows="4" placeholder="每行一个关键字或 /pattern/flags"></textarea>
-<p class="b_text text3 mt_sm">UP 主名（每行一个；/正则/flags 形式按正则匹配）</p>
-<textarea class="vui_input text1 mt_sm" data-bila="block-upnames" rows="3" placeholder="每行一个 UP 主名或 /pattern/flags"></textarea>
-<p class="b_text text3 mt_sm">推荐理由（如“已关注”“1万点赞”；同样支持正则）</p>
-<textarea class="vui_input text1 mt_sm" data-bila="block-reasons" rows="3" placeholder="每行一个推荐理由或 /pattern/flags"></textarea>
-<p class="b_text text3 mt_sm">UP 主 mid（每行一个数字）</p>
-<textarea class="vui_input text1 mt_sm" data-bila="block-mids" rows="3" placeholder="每行一个 mid"></textarea>
-<div class="flex_start mt_sm">
-  <span class="b_text text3">最短时长（秒，0 关闭）：</span>
-  <input type="text" class="vui_input text1" data-bila="min-duration" style="width:100px;margin-left:8px" placeholder="0">
-</div>
-<div class="flex_start mt_sm">
-  <span class="b_text text3">最低播放量（0 关闭）：</span>
-  <input type="text" class="vui_input text1" data-bila="min-views" style="width:100px;margin-left:8px" placeholder="0">
-</div>
-<div class="flex_start mt_sm">
-  <span class="b_text text3">最长发布天数（0 关闭）：</span>
-  <input type="text" class="vui_input text1" data-bila="max-age-days" style="width:100px;margin-left:8px" placeholder="0">
-</div>
-</div>
-<div class="mt_md">
-<p class="b_text text2">自定义 CSS：</p>
-<textarea class="vui_input text1 mt_sm" data-bila="custom-css" rows="8" placeholder="/* 自定义样式，保存后立即生效 */"></textarea>
-</div>
-<div class="mt_md">
-<label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink">
+${saveButton(group.id)}` : group.id === "advanced" ? `
+<textarea class="vui_input text1" data-bila="custom-css" rows="8" placeholder="/* 自定义样式，保存后立即生效 */"></textarea>
+<label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
   <span class="vui_checkbox--input">
     <input type="checkbox" class="vui_checkbox--input-original" data-bila="safe-mode">
     <span class="vui_checkbox--input-box"></span>
   </span>
   <span class="vui_checkbox--label">下次启动临时禁用全部增强（仅一次）</span>
 </label>
-</div>
-<div class="mt_md flex_start">
-<button type="button" class="vui_button" data-bila="save">保存</button>
-<span class="b_text text3" data-bila="save-status" style="margin-left:8px"></span>
-</div>`;
+${saveButton(group.id)}` : ""}</div></div>`;
+  }
 
+  sec.innerHTML = `
+<h4 class="b_text mt_0">增强设置</h4>
+<p class="b_text text3 mt_sm" data-bila="compat-warn" style="display:none;color:var(--brand_pink,#fb7299)"></p>
+${groupHtml}`;
+  const resize = () => sec.classList.toggle("bila-narrow", sec.clientWidth < 640);
+  if (typeof ResizeObserver === "function") new ResizeObserver(resize).observe(sec);
+  resize();
+
+  for (const entry of SETTINGS.filter((t) => t.ui === "toggle")) {
+    const label = document.createElement("label");
+    label.setAttribute("role", "checkbox");
+    label.className = "vui_checkbox vui_checkbox--large vui_checkbox--pink";
+    label.innerHTML = `
+  <span class="vui_checkbox--input">
+    <input type="checkbox" class="vui_checkbox--input-original" data-bila-toggle="${entry.key}">
+    <span class="vui_checkbox--input-box"></span>
+  </span>
+  <span class="vui_checkbox--label">${entry.label}${entry.hint ? ` <span class="bila-hint">${entry.hint}</span>` : ""}</span>`;
+    let grid = sec.querySelector('[data-bila-group="' + entry.group + '"] .bila-toggle-grid');
+    if (!grid) {
+      grid = document.createElement("div");
+      grid.className = "bila-toggle-grid";
+      sec.querySelector('[data-bila-group="' + entry.group + '"] .bila-group-content').prepend(grid);
+    }
+    grid.appendChild(label);
+  }
+
+  for (const entry of SETTINGS.filter((t) => t.ui && t.ui.kind === "group")) {
+    const row = document.createElement("div");
+    row.className = "bila-key-row" + (entry.key === "hideSidebarKeys" ? " mt_sm" : "");
+    let options = "";
+    for (const option of entry.options) {
+      options += `
+<label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink">
+  <span class="vui_checkbox--input">
+    <input type="checkbox" class="vui_checkbox--input-original" ${entry.ui.attr}="${option.value}">
+    <span class="vui_checkbox--input-box"></span>
+  </span>
+  <span class="vui_checkbox--label">${option.label}</span>
+</label>`;
+    }
+    row.innerHTML = `<span class="b_text bila-key-label">${entry.key === "hideSidebarKeys" ? "侧栏" : "首页标签"}</span><span class="bila-key-options">${options}</span>`;
+    sec.querySelector('[data-bila-group="page"] .bila-group-content').appendChild(row);
+  }
   // Client stylesheet draws checked state via label class, not input:checked
-  sec.addEventListener("change", (event) => {
+  sec.addEventListener("change", async (event) => {
     const input = event.target;
     if (input.type !== "checkbox") return;
     const label = input.closest("label.vui_checkbox");
     if (label) label.classList.toggle("vui_checkbox--checked", input.checked);
+    const entry = SETTINGS.find((item) => item.ui === "toggle" && item.key === input.dataset.bilaToggle
+      || item.ui && item.ui.kind === "check" && item.ui.el === input.dataset.bila
+      || item.ui && item.ui.kind === "group" && input.hasAttribute(item.ui.attr));
+    if (!entry) return;
+    const value = entry.ui.kind === "group"
+      ? [...sec.querySelectorAll("[" + entry.ui.attr + "]")].filter((el) => el.checked).map((el) => el.getAttribute(entry.ui.attr))
+      : input.checked;
+    try {
+      await bridge().callNative("store/setData", "bilienhance.settings", { [entry.key]: value });
+      readCfg();
+      applyStyles();
+      status(sec, entry.group, "已保存");
+    } catch (e) {
+      if (entry.ui.kind === "group") syncEnhanceSection(sec);
+      else input.checked = !!cfg[entry.key];
+      if (label) label.classList.toggle("vui_checkbox--checked", input.checked);
+      status(sec, entry.group, "保存失败");
+    }
   });
 
   const cdnInput = sec.querySelector('[data-bila="cdn-host"]');
@@ -280,7 +289,7 @@ ${homeTabHtml}
     title.className = "dropdown_select--option-title";
     title.textContent = item.label;
     opt.appendChild(title);
-    opt.addEventListener("click", (event) => {
+    opt.addEventListener("click", async (event) => {
       event.stopPropagation();
       cdnInput.value = item.host;
       opt.classList.add("is-active");
@@ -288,6 +297,15 @@ ${homeTabHtml}
         if (el !== opt) el.classList.remove("is-active");
       });
       closeDropdown(cdnPop);
+      try {
+        await bridge().callNative("store/setData", "bilienhance.settings", { cdnHost: item.host });
+        readCfg();
+        applyStyles();
+        status(sec, "basic", "已保存");
+      } catch (e) {
+        cdnInput.value = cfg.cdnHost;
+        status(sec, "basic", "保存失败");
+      }
     });
     cdnPop.appendChild(opt);
   }
@@ -309,52 +327,51 @@ ${homeTabHtml}
   cdnInput.addEventListener("focus", openCdnPop);
   cdnInput.addEventListener("click", openCdnPop);
 
-  const btn = sec.querySelector('[data-bila="save"]');
-  btn.addEventListener("click", async () => {
-    const b = bridge();
-    if (!b) return;
-    status(sec, "save-status", "保存中…");
-    try {
-      const payload = {};
-      for (const entry of SETTINGS) {
-        const ui = entry.ui;
-        if (!ui) continue;
-        if (ui === "toggle") {
-          const input = sec.querySelector('[data-bila-toggle="' + entry.key + '"]');
-          payload[entry.key] = input ? input.checked : true;
-          continue;
+  for (const group of SAVE_GROUPS) {
+    const save = async () => {
+      const b = bridge();
+      if (!b) return;
+      status(sec, group, "保存中…");
+      try {
+        const payload = {};
+        for (const entry of SETTINGS) {
+          const ui = entry.ui;
+          if (!ui || entry.group !== group) continue;
+          const input = sec.querySelector('[data-bila="' + ui.el + '"]');
+          switch (ui.kind) {
+            case "text":
+              payload[entry.key] = entry.trim ? input.value.trim() : input.value;
+              break;
+            case "lines":
+              payload[entry.key] = input.value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s);
+              break;
+            case "intLines":
+              payload[entry.key] = input.value.split(/\r?\n/).map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isInteger(n) && n > 0);
+              break;
+            case "number":
+              payload[entry.key] = Math.max(0, parseInt(input.value, 10) || 0);
+              break;
+          }
         }
-        const input = sec.querySelector('[data-bila="' + ui.el + '"]');
-        switch (ui.kind) {
-          case "check":
-            payload[entry.key] = input.checked;
-            break;
-          case "text":
-            payload[entry.key] = entry.trim ? input.value.trim() : input.value;
-            break;
-          case "lines":
-            payload[entry.key] = input.value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s);
-            break;
-          case "intLines":
-            payload[entry.key] = input.value.split(/\r?\n/).map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isInteger(n) && n > 0);
-            break;
-          case "number":
-            payload[entry.key] = Math.max(0, parseInt(input.value, 10) || 0);
-            break;
-          case "group":
-            payload[entry.key] = [...sec.querySelectorAll("[" + ui.attr + "]")].filter((el) => el.checked).map((el) => el.getAttribute(ui.attr));
-            break;
-        }
+        await b.callNative("store/setData", "bilienhance.settings", payload);
+        readCfg();
+        applyStyles();
+        status(sec, group, "已保存");
+        applyVersion();
+      } catch (e) {
+        status(sec, group, "保存失败");
       }
-      await b.callNative("store/setData", "bilienhance.settings", payload);
-      readCfg();
-      applyStyles();
-      status(sec, "save-status", "已保存");
-      applyVersion();
-    } catch (e) {
-      status(sec, "save-status", "保存失败");
-    }
-  });
+    };
+    sec.querySelector('[data-bila-save="' + group + '"]').addEventListener("click", save);
+    sec.querySelectorAll('[data-bila-group="' + group + '"] input[type="text"]').forEach((input) => {
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          save();
+        }
+      });
+    });
+  }
 
   return sec;
 }
@@ -374,24 +391,26 @@ function syncEnhanceSection(sec) {
       const ui = entry.ui;
       if (!ui) continue;
       const value = cfg[entry.key];
+      const input = ui === "toggle" ? sec.querySelector('[data-bila-toggle="' + entry.key + '"]')
+        : ui.el ? sec.querySelector('[data-bila="' + ui.el + '"]') : null;
+      if (input && input === document.activeElement && ui !== "toggle" && ui.kind !== "check") continue;
       if (ui === "toggle") {
-        const input = sec.querySelector('[data-bila-toggle="' + entry.key + '"]');
         if (input) input.checked = value !== false;
         continue;
       }
       switch (ui.kind) {
         case "check":
-          sec.querySelector('[data-bila="' + ui.el + '"]').checked = !!value;
+          input.checked = !!value;
           break;
         case "text":
-          sec.querySelector('[data-bila="' + ui.el + '"]').value = value || "";
+          input.value = value || "";
           break;
         case "lines":
         case "intLines":
-          sec.querySelector('[data-bila="' + ui.el + '"]').value = (value || []).join("\n");
+          input.value = (value || []).join("\n");
           break;
         case "number":
-          sec.querySelector('[data-bila="' + ui.el + '"]').value = value || 0;
+          input.value = value || 0;
           break;
         case "group":
           sec.querySelectorAll("[" + ui.attr + "]").forEach((input) => {

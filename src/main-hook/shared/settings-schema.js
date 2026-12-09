@@ -5,28 +5,37 @@ function normalizeCdnHost(value) {
   return host.length <= 253 && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : "";
 }
 
+const GROUPS = [
+  { id: "basic", title: "基础" },
+  { id: "ads", title: "广告过滤" },
+  { id: "page", title: "页面精简" },
+  { id: "privacy", title: "播放与隐私" },
+  { id: "block", title: "推荐屏蔽" },
+  { id: "advanced", title: "高级" },
+];
+
 const SETTINGS = [
-  { key: "disableUpdate", type: "bool", def: false, ui: { kind: "check", el: "noupdate" } },
-  { key: "fakeVersion", type: "string", def: "", trim: true, ui: { kind: "text", el: "fakever" } },
-  { key: "cdnHost", type: "string", def: "", trim: true, normalize: normalizeCdnHost, ui: { kind: "text", el: "cdn-host" } },
+  { key: "disableUpdate", type: "bool", def: false, ui: { kind: "check", el: "noupdate" }, group: "basic" },
+  { key: "fakeVersion", type: "string", def: "", trim: true, ui: { kind: "text", el: "fakever" }, group: "basic" },
+  { key: "cdnHost", type: "string", def: "", trim: true, normalize: normalizeCdnHost, ui: { kind: "text", el: "cdn-host" }, group: "basic" },
   { key: "systemFont", type: "object", def: null, public: false },
-  { key: "filterFeedAds", type: "bool", def: true, label: "接口层广告过滤（推荐流硬广 / 运营位）", ui: "toggle" },
-  { key: "filterPromotedVideos", type: "bool", def: true, label: "推荐流隐藏推广视频（带稿件的商业推广）", ui: "toggle" },
-  { key: "hidePageAds", type: "bool", def: true, label: "页面广告元素隐藏（CSS + 清扫）", ui: "toggle" },
-  { key: "hideGameEntry", type: "bool", def: true, label: "隐藏侧栏「游戏」入口", ui: "toggle" },
-  { key: "hideLivePgcCards", type: "bool", def: false, label: "推荐流隐藏直播 / 番剧 / 课程卡片", ui: "toggle" },
-  { key: "hidePlayerOverlays", type: "bool", def: true, label: "播放器隐藏片尾推荐 / 充电 / 关注浮层", ui: "toggle" },
-  { key: "hideCommentAds", type: "bool", def: true, label: "评论区去除商品推广", ui: "toggle" },
-  { key: "cleanShareLinks", type: "bool", def: true, label: "分享链接去除跟踪参数", ui: "toggle" },
-  { key: "showAvId", type: "bool", def: true, label: "播放页显示 AV 号", ui: "toggle" },
-  { key: "blockTelemetry", type: "bool", def: false, label: "拦截埋点上报（data.bilibili.com 日志）", ui: "toggle" },
-  { key: "stealthLive", type: "bool", def: false, label: "隐身进入直播间（不发送进房通知，弹幕以游客身份连接）", ui: "toggle" },
-  { key: "blockKeywords", type: "strings", def: [], ui: { kind: "lines", el: "block-keywords" } },
-  { key: "blockUpNames", type: "strings", def: [], ui: { kind: "lines", el: "block-upnames" } },
-  { key: "blockReasons", type: "strings", def: [], ui: { kind: "lines", el: "block-reasons" } },
-  { key: "blockMids", type: "ids", def: [], ui: { kind: "intLines", el: "block-mids" } },
+  { key: "filterFeedAds", type: "bool", def: true, label: "接口层广告过滤", hint: "推荐流硬广、运营位", ui: "toggle", group: "ads" },
+  { key: "filterPromotedVideos", type: "bool", def: true, label: "推荐流隐藏推广视频", hint: "带稿件的商业推广", ui: "toggle", group: "ads" },
+  { key: "hidePageAds", type: "bool", def: true, label: "页面广告元素隐藏", hint: "CSS 隐藏与清扫", ui: "toggle", group: "ads" },
+  { key: "hideGameEntry", type: "bool", def: true, label: "隐藏侧栏「游戏」入口", ui: "toggle", group: "page" },
+  { key: "hideLivePgcCards", type: "bool", def: false, label: "推荐流隐藏直播、番剧、课程卡片", ui: "toggle", group: "ads" },
+  { key: "hidePlayerOverlays", type: "bool", def: true, label: "播放器隐藏片尾浮层", hint: "推荐、充电、关注", ui: "toggle", group: "privacy" },
+  { key: "hideCommentAds", type: "bool", def: true, label: "评论区去除商品推广", ui: "toggle", group: "ads" },
+  { key: "cleanShareLinks", type: "bool", def: true, label: "分享链接去除跟踪参数", ui: "toggle", group: "privacy" },
+  { key: "showAvId", type: "bool", def: true, label: "播放页显示 AV 号", ui: "toggle", group: "privacy" },
+  { key: "blockTelemetry", type: "bool", def: false, label: "拦截埋点上报", hint: "data.bilibili.com 日志", ui: "toggle", group: "privacy" },
+  { key: "stealthLive", type: "bool", def: false, label: "隐身进入直播间", hint: "不发送进房通知，弹幕以游客身份连接", ui: "toggle", group: "privacy" },
+  { key: "blockKeywords", type: "strings", def: [], ui: { kind: "lines", el: "block-keywords" }, group: "block" },
+  { key: "blockUpNames", type: "strings", def: [], ui: { kind: "lines", el: "block-upnames" }, group: "block" },
+  { key: "blockReasons", type: "strings", def: [], ui: { kind: "lines", el: "block-reasons" }, group: "block" },
+  { key: "blockMids", type: "ids", def: [], ui: { kind: "intLines", el: "block-mids" }, group: "block" },
   {
-    key: "hideSidebarKeys", type: "keys", def: [], ui: { kind: "group", attr: "data-bila-side" },
+    key: "hideSidebarKeys", type: "keys", def: [], ui: { kind: "group", attr: "data-bila-side" }, group: "page",
     options: [
       { value: "selected", label: "精选" },
       { value: "dynamic", label: "动态" },
@@ -37,7 +46,7 @@ const SETTINGS = [
     ],
   },
   {
-    key: "hideHomeTabs", type: "keys", def: [], ui: { kind: "group", attr: "data-bila-hometab" },
+    key: "hideHomeTabs", type: "keys", def: [], ui: { kind: "group", attr: "data-bila-hometab" }, group: "page",
     options: [
       { value: "live", label: "直播" },
       { value: "hot", label: "热门" },
@@ -45,12 +54,12 @@ const SETTINGS = [
       { value: "cinema", label: "影视" },
     ],
   },
-  { key: "minDuration", type: "int", def: 0, ui: { kind: "number", el: "min-duration" } },
-  { key: "minViews", type: "int", def: 0, ui: { kind: "number", el: "min-views" } },
-  { key: "maxAgeDays", type: "int", def: 0, ui: { kind: "number", el: "max-age-days" } },
+  { key: "minDuration", type: "int", def: 0, ui: { kind: "number", el: "min-duration" }, group: "block" },
+  { key: "minViews", type: "int", def: 0, ui: { kind: "number", el: "min-views" }, group: "block" },
+  { key: "maxAgeDays", type: "int", def: 0, ui: { kind: "number", el: "max-age-days" }, group: "block" },
   // Custom CSS is limited to 64 KB.
-  { key: "customCss", type: "string", def: "", max: 65536, ui: { kind: "text", el: "custom-css" } },
-  { key: "safeModeOnce", type: "bool", def: false, ui: { kind: "check", el: "safe-mode" } },
+  { key: "customCss", type: "string", def: "", max: 65536, ui: { kind: "text", el: "custom-css" }, group: "advanced" },
+  { key: "safeModeOnce", type: "bool", def: false, ui: { kind: "check", el: "safe-mode" }, group: "advanced" },
 ];
 
 function defaults() {
@@ -96,4 +105,4 @@ function normalize(entry, value) {
   }
 }
 
-module.exports = { SETTINGS, defaults, normalize };
+module.exports = { SETTINGS, GROUPS, defaults, normalize };
