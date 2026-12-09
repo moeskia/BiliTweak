@@ -52,9 +52,9 @@ html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-enhance .bila-block-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px}
 .bila-enhance .bila-block-grid p{margin:0}
 .bila-enhance .bila-block-grid textarea{min-height:70px;margin-top:5px}
-.bila-enhance .bila-number-row{display:flex;flex-wrap:wrap;gap:10px 16px;font-size:14px}
-.bila-enhance .bila-number-row label{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;flex:1 1 0;min-width:200px}
-.bila-enhance .bila-number-row input{flex:1;min-width:60px;padding:0 6px}
+.bila-enhance .bila-number-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 24px;font-size:14px}
+.bila-enhance .bila-number-row label{display:grid;grid-template-columns:7.5em minmax(0,1fr);align-items:center;margin:0;font-size:14px}
+.bila-enhance .bila-number-row input{width:100%;min-width:0;box-sizing:border-box;padding:0 6px}
 .bila-enhance .bila-group-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;font-size:14px}
 .bila-enhance .bila-group-actions [data-bila-status]:empty{display:none}
 .bila-enhance .bila-group-title:has(.bila-title-actions){display:flex;align-items:center}
@@ -67,6 +67,7 @@ html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-enhance .bila-inline [data-bila-status]:empty{display:none}
 .bila-enhance [data-bila-status]{font-size:14px}
 .bila-enhance.bila-narrow .bila-block-grid,
+.bila-enhance.bila-narrow .bila-number-row,
 .bila-enhance.bila-narrow .bila-toggle-grid{grid-template-columns:1fr}
 .bila-avid{color:inherit;font-size:inherit;cursor:pointer;margin-left:8px}
 `;
