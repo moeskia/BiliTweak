@@ -288,9 +288,9 @@ function buildEnhanceSection() {
   </span>
   <span class="vui_checkbox--label">禁止检查 / 下载更新</span>
 </label>` : group.id === "page" ? "" : group.id === "sponsor" ? `
-<p class="b_text text2">数据服务器（点击选项立即保存）：</p>
-<div class="bila-sb-server-row mt_sm">
-  <div class="bila-dropdown">
+<div class="bila-key-row bila-sb-server-row mt_sm">
+  <span class="b_text bila-key-label">数据服务器</span>
+  <div class="bila-dropdown" title="点击选项立即保存">
     <button type="button" class="vui_button dropdown_select--button p_relative fs_4 text_ellipsis text_left" data-bila="sb-server-btn">
       <span data-bila="sb-server-label">主站 SG</span>
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" class="dropdown_select--button--icon rotate_90 p_absolute"><path fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="145.067" stroke="currentColor" d="m341.333 170.667 341.334 341.332-341.334 341.335"></path></svg>
@@ -312,14 +312,17 @@ function buildEnhanceSection() {
 </div>
 ${saveButton(group.id)}` : group.id === "advanced" ? `
 <textarea class="vui_input text1" data-bila="custom-css" rows="8" placeholder="/* 自定义样式，保存后立即生效 */"></textarea>
-<label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink mt_sm">
-  <span class="vui_checkbox--input">
-    <input type="checkbox" class="vui_checkbox--input-original" data-bila="safe-mode">
-    <span class="vui_checkbox--input-box"></span>
-  </span>
-  <span class="vui_checkbox--label">下次启动临时禁用全部增强（仅一次）</span>
-</label>
-${saveButton(group.id)}` : ""}</div></div>`;
+<div class="bila-group-actions mt_sm">
+  <label role="checkbox" class="vui_checkbox vui_checkbox--large vui_checkbox--pink bila-actions-lead">
+    <span class="vui_checkbox--input">
+      <input type="checkbox" class="vui_checkbox--input-original" data-bila="safe-mode">
+      <span class="vui_checkbox--input-box"></span>
+    </span>
+    <span class="vui_checkbox--label">下次启动临时禁用全部增强（仅一次）</span>
+  </label>
+  ${statusHtml(group.id)}
+  <button type="button" class="vui_button" data-bila-save="${group.id}">保存</button>
+</div>` : ""}</div></div>`;
   }
 
   sec.innerHTML = `
@@ -351,7 +354,7 @@ ${groupHtml}`;
 
   for (const entry of SETTINGS.filter((t) => t.ui && t.ui.kind === "group")) {
     const row = document.createElement("div");
-    row.className = "bila-key-row" + (entry.key === "hideSidebarKeys" ? " mt_sm" : "");
+    row.className = "bila-key-row" + (entry.key === "hideHomeTabs" ? "" : " mt_sm");
     let options = "";
     for (const option of entry.options) {
       options += `

@@ -41,7 +41,7 @@ html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-enhance .bila-toggle-grid label.vui_checkbox{width:auto;min-width:0}
 .bila-enhance .bila-hint{color:var(--text3);font-size:12px}
 .bila-enhance .bila-key-row{margin-top:0;display:flex;align-items:center;gap:12px}
-.bila-enhance .bila-key-label{flex:0 0 64px;line-height:24.5px;font-size:14px;margin:0}
+.bila-enhance .bila-key-label{flex:0 0 72px;line-height:24.5px;font-size:14px;margin:0}
 .bila-enhance .bila-key-options{display:flex;flex-wrap:wrap;gap:5px 24px;flex:1}
 .bila-enhance .bila-basic-row{display:flex;flex-wrap:wrap;gap:24px;font-size:14px}
 .bila-enhance .bila-basic-row>.bila-field{flex:0 1 auto;min-width:0}
@@ -53,6 +53,7 @@ html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-enhance .bila-number-row input{width:90px;padding:0 6px}
 .bila-enhance .bila-group-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;font-size:14px}
 .bila-enhance .bila-group-actions [data-bila-status]:empty{display:none}
+.bila-enhance .bila-group-actions .bila-actions-lead{margin-right:auto}
 .bila-enhance .bila-field>p{margin:0}
 .bila-enhance .bila-field .mt_sm{margin-top:5px}
 .bila-enhance .bila-cdn-hint{margin:5px 0 0}
@@ -74,7 +75,9 @@ const CSS_SPONSOR = `
 .bila-sb-notice .bila-sb-undo:hover{border-color:#fff}
 .bila-sb-skip{position:absolute;right:20px;bottom:60px;z-index:100;padding:8px 12px;border-radius:4px;border:1px solid #999;background:rgba(0,0,0,.1);color:var(--text1,#18191c);font-size:14px;cursor:pointer}
 .bila-sb-skip:hover{background:rgba(99,99,99,.3);border-color:#fff}
-.bila-enhance .bila-sb-server-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bila-enhance .bila-sb-server-row{flex-wrap:wrap}
+.bila-enhance .bila-key-row:has([data-bila-sb-category]){align-items:flex-start}
+.bila-enhance .bila-key-row:has([data-bila-sb-category]) .bila-key-options{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:5px 16px}
 .bila-enhance .bila-sb-server-row .bila-dropdown{width:380px;max-width:100%}
 .bila-enhance .bila-sb-server-row .bila-dropdown .dropdown_select--button{width:100%}
 .bila-enhance .bila-dropdown-pop .dropdown_select--option-title{font-size:14px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
