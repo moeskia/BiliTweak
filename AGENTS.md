@@ -84,7 +84,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 
 ```jsonc
 {
-  "disableUpdate": false,       // 拦截更新 IPC 与 electron-updater
+  "disableUpdate": false,       // 拦截更新 IPC、electron-updater 与热补丁下载
   "fakeVersion": "",            // 非空时伪装版本号
   "cdnHost": "",                // 在线视频 CDN 主机，留空使用默认线路
   "systemFont": null,           // 选中的 sysfont_* 字体对象
@@ -138,7 +138,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 | `stamp.bin` | 原 asar 指纹：`uint64 size` + `uint64 FILETIME(UTC)` |
 | `settings.json` | 配置 |
 | `dll.log` | 第 1 层日志：`redirect armed` / `stamp mismatch` |
-| `hook.log` | 第 2 层日志：`document-start injection armed`、`update IPC blocked`、`settings changed`、`safe mode: skipped all hooks for this launch`、退出诊断 `quit: ...` |
+| `hook.log` | 第 2 层日志：`document-start injection armed`、`update IPC blocked`、`hot patch request blocked`、`settings changed`、`safe mode: skipped all hooks for this launch`、退出诊断 `quit: ...` |
 
 ## 不变量与易错点
 
@@ -152,6 +152,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 - **设置导航高亮**：「增强设置」不在 Vue 的 catalog 列表中，因此按滚动位置自行判断当前区块，并通过 `nav.settings_catalog.bila-ours-active` 抑制原生高亮。
 - **asar 重建**：重算 offset（4 字节对齐），保留 `unpacked` / `executable` 标记，丢弃 `integrity`（该客户端版本未启用完整性校验）。
 - **广告判定只看字段**（`goto`、`card_goto`、`card_type`、`is_ad`、`business_info`、`business_mark`），不按标题判定，以免误伤正常视频；其中带 `business_info.archive.aid` 的广告项属于商业推广视频，由 `filterPromotedVideos` 独立控制，其他广告仍由 `filterFeedAds` 控制。
+- **热补丁**：客户端自带的 `UpdateService` 在启动时拉取补丁列表（`main.log` 中的 `Patch info`），命中分桶后从 `https://dl.hdslb.com/mobile/pack/bili_win/<jobId>/` 下载 zip，解压到 `%APPDATA%\bilibili\resource\<hash>.asar`，界面版本随之变化（`resource\.version`）。这条链路不经过 electron-updater 和更新 IPC，因此 `updater.js` 在 Node `http`/`https` 与 Electron `net` 层按 URL 拦截。已下载的补丁不会被删除，开启 `disableUpdate` 只阻止之后的补丁。
 - **已知无害日志**：`addScriptToEvaluateOnNewDocument failed: target closed`，来自一闪而过的 splash 窗口。
 
 ## 扩展方法

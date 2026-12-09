@@ -27,7 +27,7 @@ const settings = require("./settings");
 settings.init(electron);
 if (settings.consumeSafeMode()) return;
 require("./version").install(electron);
-require("./updater").install();
+require("./updater").install(electron);
 require("./quit").install(electron);
 require("./ipc").install(electron);
 require("./inject").install(electron);
