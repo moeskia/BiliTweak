@@ -207,7 +207,7 @@ function buildEnhanceSection() {
 <div class="mt_md">
 <p class="b_text text2">视频 CDN 线路（留空使用默认）：</p>
 <div class="bila-dropdown mt_sm">
-  <input type="text" class="vui_input text1" data-bila="cdn-host" placeholder="例如 upos-sz-mirrorcos.bilivideo.com">
+  <input type="text" class="vui_input" data-bila="cdn-host" placeholder="例如 upos-sz-mirrorcos.bilivideo.com">
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" class="dropdown_select--button--icon rotate_90 p_absolute"><path fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="145.067" stroke="currentColor" d="m341.333 170.667 341.334 341.332-341.334 341.335"></path></svg>
   <div class="bila-dropdown-pop" data-bila="cdn-pop"></div>
 </div>
@@ -291,6 +291,15 @@ ${homeTabHtml}
     });
     cdnPop.appendChild(opt);
   }
+    // Size the CDN dropdown to its longest text (placeholder or option), min 260px.
+    requestAnimationFrame(() => {
+      const ctx = document.createElement("canvas").getContext("2d");
+      const style = getComputedStyle(cdnInput);
+      ctx.font = style.fontSize + " " + style.fontFamily;
+      const texts = CDN_HOSTS.map((item) => item.label).concat(cdnInput.placeholder);
+      const width = Math.ceil(Math.max(...texts.map((text) => ctx.measureText(text).width))) + 42;
+      cdnInput.closest(".bila-dropdown").style.width = Math.max(260, width) + "px";
+    });
   const openCdnPop = () => {
     cdnPop.querySelectorAll("[data-bila-cdn-host]").forEach((el) => {
       el.classList.toggle("is-active", el.getAttribute("data-bila-cdn-host") === cdnInput.value);

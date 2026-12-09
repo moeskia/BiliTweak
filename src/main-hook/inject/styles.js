@@ -14,12 +14,12 @@ html[data-font^="sysfont_"] textarea,
 html[data-font^="sysfont_"] button,
 html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
 .bila-enhance .bila-dropdown{position:relative;display:inline-block;width:240px;max-width:100%}
-.bila-enhance .bila-dropdown:has([data-bila="cdn-host"]){width:360px}
-.bila-enhance .bila-dropdown input[data-bila="cdn-host"]{width:100%;box-sizing:border-box;padding-right:36px}
-.bila-enhance .bila-dropdown>svg.dropdown_select--button--icon{right:12px;top:50%;transform:translateY(-50%) rotate(90deg);pointer-events:none}
+.bila-enhance .bila-dropdown:has([data-bila="cdn-host"]){width:260px;max-width:100%}
+.bila-enhance .bila-dropdown input[data-bila="cdn-host"]{width:100%;box-sizing:border-box;padding:0 30px 0 10px;color:var(--text2);text-overflow:ellipsis}
+.bila-enhance .bila-dropdown>svg.dropdown_select--button--icon{right:11px;top:9px;pointer-events:none;color:var(--text2)}
 .bila-enhance .bila-dropdown .dropdown_select--button{width:100%}
-.bila-enhance .bila-dropdown:has([data-bila="font-btn"]),
-.bila-enhance .bila-dropdown:has([data-bila="font-btn"]) .dropdown_select--button{width:240px}
+.bila-enhance .bila-dropdown:has([data-bila="font-btn"]){width:260px}
+.bila-enhance .bila-dropdown:has([data-bila="font-btn"]) .dropdown_select--button{width:100%}
 .bila-enhance .bila-dropdown-pop{display:none;position:absolute;left:0;top:calc(100% + 4px);width:100%;box-sizing:border-box;max-height:290px;overflow-y:auto;background:var(--bg2,#fff);border:1px solid var(--line_regular,#e3e5e7);border-radius:8px;box-shadow:0 0 30px rgba(0,0,0,.1);padding:8px 0;z-index:50}
 .bila-enhance .bila-dropdown-pop.open{display:block}
 .bila-enhance .bila-dropdown-pop.bila-up{top:auto;bottom:calc(100% + 4px)}
