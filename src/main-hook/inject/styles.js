@@ -36,6 +36,7 @@ html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-enhance .bila-group-title .b_text{font-weight:400}
 .bila-enhance .bila-group-title [data-bila-status]:empty{display:none}
 .bila-enhance .bila-group-content{font-size:0;display:flow-root}
+.bila-enhance [data-bila-group]+[data-bila-group]{border-top:1px solid var(--line_light);padding-top:15px}
 .bila-enhance .bila-group-content>.mt_sm{margin-top:5px}
 .bila-enhance .bila-toggle-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));column-gap:24px;row-gap:5px}
 .bila-enhance .bila-toggle-grid label.vui_checkbox{width:auto;min-width:0}
