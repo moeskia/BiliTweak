@@ -35,3 +35,12 @@ pwsh -File uninstall.ps1
 - 在「增强设置」的高级分组中勾选「下次启动临时禁用全部增强（仅一次）」，下次启动会跳过全部修改，之后自动复位。
 - 配置与日志位于 `%LOCALAPPDATA%\BiliTweak\`：`settings.json`、`dll.log`、`hook.log`。
 - 若提权后切换成了另一个管理员账户，安装和卸载时需加 `-DataDir "<原账户的 %LOCALAPPDATA%>\BiliTweak"`。
+
+## 致谢
+
+- [BilibiliSponsorBlockPC](https://github.com/liumingye/BilibiliSponsorBlockPC)：参考了部分代码。
+- [BiliLoader](https://github.com/JoinChang/BiliLoader)：参考了部分功能。
+
+## 许可证
+
+本项目采用 [MIT 许可证](LICENSE)。
