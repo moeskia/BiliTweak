@@ -857,11 +857,11 @@ module.exports = { fixSidebar, applyHomeTabs, applyAvId, applyConfiguredFont, ap
     // ---- module: settings-panel
     "settings-panel": function (module, exports, require) {
 "use strict";
-const { SETTINGS, GROUPS, SB_SERVERS } = require("../shared/settings-schema");
+const { SETTINGS, GROUPS } = require("../shared/settings-schema");
 const { cfg, state, bridge, readCfg } = require("./config");
 const { applyStyles, applyVersion } = require("./styles");
 const { applyConfiguredFont, applyFontVar } = require("./page");
-const { probeServers } = require("./sponsorblock");
+const { probeServers, sbServers, currentServer } = require("./sponsorblock");
 
 
 /* ------------------------------------------------------------------ settings panel */
@@ -1072,12 +1072,9 @@ function bindCombo(sec, entry) {
   });
 }
 
-function sbCurrentServer(entry) {
-  return SB_SERVERS.find((server) => server.url === cfg[entry.key]) || SB_SERVERS[0];
-}
-
 function sbServerText(sec, url) {
-  const server = SB_SERVERS.find((item) => item.url === url);
+  const server = sbServers().find((item) => item.url === url);
+  if (!server) return url.replace(/^https?:\/\//, "");
   let text = server.label + " - " + server.url.replace(/^https?:\/\//, "");
   const probe = sec.__bilaSbProbe && sec.__bilaSbProbe[server.url];
   if (probe) {
@@ -1091,10 +1088,10 @@ function sbServerText(sec, url) {
 function bindServer(sec, entry) {
   const el = entry.ui.el;
   const render = sec.__bilaRender[el] = dropdown(sec.querySelector('[data-bila="' + el + '-btn"]'),
-    sec.querySelector('[data-bila="' + el + '-pop"]'), SB_SERVERS.map((server) => server.url), {
+    sec.querySelector('[data-bila="' + el + '-pop"]'), sbServers().map((server) => server.url), {
       text: (url) => sbServerText(sec, url),
-      current: () => sbCurrentServer(entry).url,
-      label: () => sbServerText(sec, sbCurrentServer(entry).url),
+      current: () => currentServer().url,
+      label: () => sbServerText(sec, currentServer().url),
       pick: async (url) => {
         await persist(sec, entry.group, { [entry.key]: url });
         render();
@@ -1540,8 +1537,30 @@ const state = {
 
 const cache = new Map();
 
+let serverList = null;
+
+function sbServers() {
+  if (!serverList) {
+    try {
+      const b = window.biliBridgePc || (window.parent !== window && window.parent.biliBridgePc);
+      const v = b && b.callNativeSync("store/getData", "bilitweak.sbServers");
+      if (Array.isArray(v)) {
+        const items = v.filter((s) => s && typeof s.url === "string" && typeof s.label === "string");
+        if (items.length) serverList = items;
+      }
+    } catch (e) {}
+  }
+  return serverList || SB_SERVERS;
+}
+
+// 存储值不在当前列表中（节点下线）时按首项处理
+function currentServer() {
+  const list = sbServers();
+  return list.find((s) => s.url === cfg.sbServer) || list[0];
+}
+
 function sbServerUrl() {
-  return cfg.sbServer || SB_SERVERS[0].url;
+  return currentServer().url;
 }
 
 function categoryName(category) {
@@ -1942,7 +1961,7 @@ function install() {
 
 async function probeServers() {
   const results = [];
-  await Promise.all(SB_SERVERS.map(async (server) => {
+  await Promise.all(sbServers().map(async (server) => {
     const result = { url: server.url, label: server.label, latency: null, status: "ok" };
     try {
       const ready = await fetchWithTimeout(server.url + "/api/ready", PROBE_TIMEOUT, (res) => res.ok);
@@ -1975,7 +1994,7 @@ async function probeServers() {
   return results;
 }
 
-module.exports = { install, onSettingsChange, probeServers };
+module.exports = { install, onSettingsChange, probeServers, sbServers, currentServer };
     },
     // ---- module: styles
     "styles": function (module, exports, require) {
@@ -2157,13 +2176,14 @@ function normalizeCdnHost(value) {
   return host.length <= 253 && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : "";
 }
 
-// BilibiliSponsorBlock 公共节点（顺序即面板显示顺序，首项为默认线路）
+// 内置兜底列表：远程列表拉取失败且无缓存时使用；首项为默认线路
 const SB_SERVERS = [
   { label: "主站 SG", url: "https://bsb.prts.cc" },
   { label: "主站", url: "https://bsb.mugendaimewtype.com" },
   { label: "镜像 广州", url: "https://120-25-171-215.sslip.io" },
   { label: "镜像 Cloudflare", url: "https://bsb.958008.xyz" },
   { label: "镜像 香港", url: "https://bsb.nekoha149.dpdns.org" },
+  { label: "镜像 Vercel", url: "https://bsbvc.nekoha149.dpdns.org" },
   { label: "镜像 台湾", url: "https://bsb.yqu.moe" },
   { label: "镜像 Cloudflare", url: "https://bsb.9612306.xyz" },
   { label: "镜像 EdgeOne", url: "https://eo.bsb.9612306.xyz" },
@@ -2172,7 +2192,7 @@ const SB_SERVERS = [
 
 function normalizeSbServer(value) {
   const url = value.trim().replace(/\/+$/, "");
-  return SB_SERVERS.some((server) => server.url === url) ? url : "";
+  return /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(url) ? url : "";
 }
 
 // 类别中文名沿用上游 BilibiliSponsorBlock 配置
@@ -2315,7 +2335,7 @@ function normalize(entry, value) {
   }
 }
 
-module.exports = { SETTINGS, GROUPS, SB_SERVERS, SB_CATEGORIES, defaults, normalize };
+module.exports = { SETTINGS, GROUPS, SB_SERVERS, SB_CATEGORIES, defaults, normalize, normalizeSbServer };
 
     },
   };

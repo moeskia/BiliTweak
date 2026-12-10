@@ -148,6 +148,7 @@ settings.init(electron);
 if (settings.consumeSafeMode()) return;
 require("./version").install(electron);
 require("./updater").install(electron);
+require("./sb-servers").install(electron);
 require("./quit").install(electron);
 require("./ipc").install(electron);
 require("./inject").install(electron);
@@ -266,6 +267,7 @@ module.exports = { install };
 const { cfg, saveCfg, publicCfg, broadcast, applySettingsPayload } = require("./settings");
 const { log } = require("./log");
 const { augmentFonts, isSysFont } = require("./fonts");
+const { servers } = require("./sb-servers");
 
 let electron;
 
@@ -308,6 +310,7 @@ function interceptCall(channel, args) {
     return { value: true };
   }
   if (channel === "store/getData" && args[0] === "bilitweak.settings") return { value: publicCfg() };
+  if (channel === "store/getData" && args[0] === "bilitweak.sbServers") return { value: servers() };
   if (channel === "store/setData" && args[0] === "bilitweak.settings") return { value: applySettingsPayload(args[1]) };
   if (channel === "config/getSystemFont" && cfg.systemFont) return { value: cfg.systemFont };
   if (channel === "config/setSystemFont") {
@@ -478,6 +481,102 @@ function install(electron) {
 }
 
 module.exports = { record, install };
+    },
+    // ---- module: sb-servers
+    "sb-servers": function (module, exports, require) {
+"use strict";
+
+// ---------------------------------------------------------------- SponsorBlock server list
+
+const fs = require("fs");
+const path = require("path");
+const { ROOT, log } = require("./log");
+const { cfg } = require("./settings");
+const { SB_SERVERS, normalizeSbServer } = require("../shared/settings-schema");
+
+// 主源失败时用备源（国内镜像）
+const SOURCES = [
+  "https://raw.githubusercontent.com/BilibiliSponsorBlock/server_list/main/data/servers.json",
+  "https://nkbe.top/bilisponsorblock/servers.v4.json",
+];
+const CACHE_FILE = path.join(ROOT, "sb-servers.json");
+const REGIONS = { "CN-GZ": "广州", HK: "香港", TW: "台湾" };
+
+let list = SB_SERVERS;
+
+// 上游 schema v4 → [{ label, url }]；无可用项返回 null
+function parse(text) {
+  let json;
+  try { json = JSON.parse(text); } catch (e) { return null; }
+  if (!json || !Array.isArray(json.servers)) return null;
+  const out = [];
+  for (const s of json.servers) {
+    const url = s && typeof s.url === "string" ? normalizeSbServer(s.url) : "";
+    if (!url || out.some((item) => item.url === url)) continue;
+    const region = typeof s.region === "string" ? s.region.trim() : "";
+    out.push({ label: (s.role === "primary" ? "主站" : "镜像") + (region ? " " + (REGIONS[region] || region) : ""), url });
+    if (out.length >= 50) break;
+  }
+  return out.length ? out : null;
+}
+
+function fetchText(net, url) {
+  return new Promise((resolve, reject) => {
+    const req = net.request(url);
+    const timer = setTimeout(() => { req.abort(); reject(new Error("timeout")); }, 10000);
+    req.on("response", (res) => {
+      if (res.statusCode !== 200) {
+        clearTimeout(timer);
+        req.abort();
+        return reject(new Error("http " + res.statusCode));
+      }
+      const chunks = [];
+      res.on("data", (chunk) => chunks.push(chunk));
+      res.on("end", () => { clearTimeout(timer); resolve(Buffer.concat(chunks).toString("utf8")); });
+      res.on("error", (e) => { clearTimeout(timer); reject(e); });
+    });
+    req.on("error", (e) => { clearTimeout(timer); reject(e); });
+    req.end();
+  });
+}
+
+async function refresh(net) {
+  let error = "";
+  for (const url of SOURCES) {
+    try {
+      const text = await fetchText(net, url);
+      const parsed = parse(text);
+      if (!parsed) throw new Error("bad payload");
+      list = parsed;
+      try {
+        fs.mkdirSync(ROOT, { recursive: true });
+        fs.writeFileSync(CACHE_FILE, text);
+      } catch (e) {}
+      log("sb servers updated:", list.length, "from", url);
+      return;
+    } catch (e) {
+      error = (e && e.message) || String(e);
+    }
+  }
+  log("sb servers fetch failed:", error);
+}
+
+function install(electron) {
+  try {
+    const cached = parse(fs.readFileSync(CACHE_FILE, "utf8"));
+    if (cached) list = cached;
+  } catch (e) {}
+  electron.app.once("browser-window-created", () => {
+    if (cfg.sponsorBlock) refresh(electron.net);
+  });
+}
+
+function servers() {
+  return list;
+}
+
+module.exports = { install, servers, parse };
+
     },
     // ---- module: settings
     "settings": function (module, exports, require) {
@@ -764,13 +863,14 @@ function normalizeCdnHost(value) {
   return host.length <= 253 && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : "";
 }
 
-// BilibiliSponsorBlock 公共节点（顺序即面板显示顺序，首项为默认线路）
+// 内置兜底列表：远程列表拉取失败且无缓存时使用；首项为默认线路
 const SB_SERVERS = [
   { label: "主站 SG", url: "https://bsb.prts.cc" },
   { label: "主站", url: "https://bsb.mugendaimewtype.com" },
   { label: "镜像 广州", url: "https://120-25-171-215.sslip.io" },
   { label: "镜像 Cloudflare", url: "https://bsb.958008.xyz" },
   { label: "镜像 香港", url: "https://bsb.nekoha149.dpdns.org" },
+  { label: "镜像 Vercel", url: "https://bsbvc.nekoha149.dpdns.org" },
   { label: "镜像 台湾", url: "https://bsb.yqu.moe" },
   { label: "镜像 Cloudflare", url: "https://bsb.9612306.xyz" },
   { label: "镜像 EdgeOne", url: "https://eo.bsb.9612306.xyz" },
@@ -779,7 +879,7 @@ const SB_SERVERS = [
 
 function normalizeSbServer(value) {
   const url = value.trim().replace(/\/+$/, "");
-  return SB_SERVERS.some((server) => server.url === url) ? url : "";
+  return /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(url) ? url : "";
 }
 
 // 类别中文名沿用上游 BilibiliSponsorBlock 配置
@@ -922,7 +1022,7 @@ function normalize(entry, value) {
   }
 }
 
-module.exports = { SETTINGS, GROUPS, SB_SERVERS, SB_CATEGORIES, defaults, normalize };
+module.exports = { SETTINGS, GROUPS, SB_SERVERS, SB_CATEGORIES, defaults, normalize, normalizeSbServer };
 
     },
   };

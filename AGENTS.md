@@ -46,7 +46,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 | --- | --- | --- |
 | [src/dll/version_proxy.cpp](src/dll/version_proxy.cpp) | 1 | 导出转发、IAT hook、指纹校验、写 `dll.log` |
 | [src/dll/version.def](src/dll/version.def) | 1 | 17 个导出别名（避免与 `winver.h` 原型冲突） |
-| [src/main-hook/boot/](src/main-hook/boot/) | 2 | 主进程模块：`index.js`（启动顺序）、`log.js`、`settings.js`、`fonts.js`、`version.js`、`updater.js`、`ipc.js`、`inject.js`、`quit.js`（退出诊断） |
+| [src/main-hook/boot/](src/main-hook/boot/) | 2 | 主进程模块：`index.js`（启动顺序）、`log.js`、`settings.js`、`fonts.js`、`version.js`、`updater.js`、`sb-servers.js`（空降助手服务器列表）、`ipc.js`、`inject.js`、`quit.js`（退出诊断） |
 | [src/main-hook/inject/](src/main-hook/inject/) | 3 | 页面模块：`index.js`（初始化顺序）、`config.js`、`feed.js`、`comments.js`、`api.js`、`live.js`、`hooks.js`、`share.js`、`styles.js`、`page.js`、`sponsorblock.js`、`settings-panel.js`、`driver.js` |
 | [src/main-hook/shared/](src/main-hook/shared/) | 共享 | 纯 JS 共享模块：`settings-schema.js` 统一配置默认值、校验、对外可见性与面板控件描述 |
 | [tools/build-hooks.js](tools/build-hooks.js) | 构建 | CommonJS 小打包器 + 语法检查 |
@@ -101,7 +101,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
   "stealthLive": false,         // 隐身进入直播间，弹幕以游客身份连接
   "sponsorBlock": true,         // 空降助手：自动跳过 BilibiliSponsorBlock 片段
   "sbCategories": ["sponsor", "selfpromo", "exclusive_access", "interaction", "intro", "outro", "preview", "filler", "music_offtopic"], // 勾选的类别执行 skip/mute
-  "sbServer": "",               // BilibiliSponsorBlock 数据服务器，留空使用 https://bsb.prts.cc
+  "sbServer": "",               // BilibiliSponsorBlock 数据服务器，留空或不在列表中时使用列表首项
   "blockKeywords": [],          // 标题关键字，"/re/flags" 形式为正则；≤500 条，每条 ≤100 字符
   "blockUpNames": [],           // UP 主名匹配规则，格式同 blockKeywords
   "blockReasons": [],           // 推荐理由匹配规则，格式同 blockKeywords
@@ -121,6 +121,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 | 通道 | 行为 |
 | --- | --- |
 | `store/getData("bilitweak.settings")` | 返回 `publicCfg()` |
+| `store/getData("bilitweak.sbServers")` | 返回服务器列表 `[{label,url}]`（远程 → 缓存 → 内置） |
 | `store/setData("bilitweak.settings", partial)` | 合并写入，未传的键保持不变，然后广播 `bilitweak/settingsChange` |
 | `system/getFontsInfo` | 在原列表后追加系统字体族（`dataFont = "sysfont_" + UTF-8 hex`） |
 | `config/getSystemFont` / `config/setSystemFont` | `sysfont_*` 由 hook 处理，并广播 `config/systemFontChange`；其他字体交还原逻辑 |
@@ -137,8 +138,9 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 | `app.patch.asar` | 补丁 asar |
 | `stamp.bin` | 原 asar 指纹：`uint64 size` + `uint64 FILETIME(UTC)` |
 | `settings.json` | 配置 |
+| `sb-servers.json` | 上游服务器列表原始 JSON 缓存 |
 | `dll.log` | 第 1 层日志：`redirect armed` / `stamp mismatch` |
-| `hook.log` | 第 2 层日志：`document-start injection armed`、`update IPC blocked`、`hot patch request blocked`、`settings changed`、`safe mode: skipped all hooks for this launch`、退出诊断 `quit: ...` |
+| `hook.log` | 第 2 层日志：`document-start injection armed`、`update IPC blocked`、`hot patch request blocked`、`settings changed`、`sb servers updated`、`sb servers fetch failed`、`safe mode: skipped all hooks for this launch`、退出诊断 `quit: ...` |
 
 ## 不变量与易错点
 
@@ -154,6 +156,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 - **广告判定只看字段**（`goto`、`card_goto`、`card_type`、`is_ad`、`business_info`、`business_mark`），不按标题判定，以免误伤正常视频；其中带 `business_info.archive.aid` 的广告项属于商业推广视频，由 `filterPromotedVideos` 独立控制，其他广告仍由 `filterFeedAds` 控制。
 - **热补丁**：客户端自带的 `UpdateService` 在启动时拉取补丁列表（`main.log` 中的 `Patch info`），命中分桶后从 `https://dl.hdslb.com/mobile/pack/bili_win/<jobId>/` 下载 zip，解压到 `%APPDATA%\bilibili\resource\<hash>.asar`，界面版本随之变化（`resource\.version`）。这条链路不经过 electron-updater 和更新 IPC，因此 `updater.js` 在 Node `http`/`https` 与 Electron `net` 层按 URL 拦截。已下载的补丁不会被删除，开启 `disableUpdate` 只阻止之后的补丁。
 - **已知无害日志**：`addScriptToEvaluateOnNewDocument failed: target closed`，来自一闪而过的 splash 窗口。
+- **空降助手服务器列表**：启动时（开窗口的主进程、`sponsorBlock` 开启时）依次尝试两个源（GitHub 主源、国内镜像备源），用 `electron.net` 拉取，成功后缓存原始 JSON 到 `sb-servers.json`；失败且无缓存时回退内置列表。`sbServer` 只做 https origin 格式校验，列表归属由 inject 的 `currentServer()` 判断（不在列表中按首项处理）。
 
 ## 扩展方法
 

@@ -2,8 +2,8 @@
   "source": "C:\\Program Files\\bilibili\\resources\\app.asar",
   "sourceSize": 40192669,
   "sourceMtimeMs": 1686882544000,
-  "patchSize": 39099399,
-  "sha256": "510166b40bc3ba309823510bccea7978b720b3114debb281317cccc83da7a516",
-  "builtAt": "2026-12-10T05:33:32.279Z",
+  "patchSize": 39103520,
+  "sha256": "5d2d0f2ebb0220a19ae5ea9978412040592a5b492251698f7739809e47d6f49a",
+  "builtAt": "2026-12-10T12:11:53.792Z",
   "builder": "asar-patch.js"
 }

@@ -1,9 +1,9 @@
 "use strict";
-const { SETTINGS, GROUPS, SB_SERVERS } = require("../shared/settings-schema");
+const { SETTINGS, GROUPS } = require("../shared/settings-schema");
 const { cfg, state, bridge, readCfg } = require("./config");
 const { applyStyles, applyVersion } = require("./styles");
 const { applyConfiguredFont, applyFontVar } = require("./page");
-const { probeServers } = require("./sponsorblock");
+const { probeServers, sbServers, currentServer } = require("./sponsorblock");
 
 
 /* ------------------------------------------------------------------ settings panel */
@@ -214,12 +214,9 @@ function bindCombo(sec, entry) {
   });
 }
 
-function sbCurrentServer(entry) {
-  return SB_SERVERS.find((server) => server.url === cfg[entry.key]) || SB_SERVERS[0];
-}
-
 function sbServerText(sec, url) {
-  const server = SB_SERVERS.find((item) => item.url === url);
+  const server = sbServers().find((item) => item.url === url);
+  if (!server) return url.replace(/^https?:\/\//, "");
   let text = server.label + " - " + server.url.replace(/^https?:\/\//, "");
   const probe = sec.__bilaSbProbe && sec.__bilaSbProbe[server.url];
   if (probe) {
@@ -233,10 +230,10 @@ function sbServerText(sec, url) {
 function bindServer(sec, entry) {
   const el = entry.ui.el;
   const render = sec.__bilaRender[el] = dropdown(sec.querySelector('[data-bila="' + el + '-btn"]'),
-    sec.querySelector('[data-bila="' + el + '-pop"]'), SB_SERVERS.map((server) => server.url), {
+    sec.querySelector('[data-bila="' + el + '-pop"]'), sbServers().map((server) => server.url), {
       text: (url) => sbServerText(sec, url),
-      current: () => sbCurrentServer(entry).url,
-      label: () => sbServerText(sec, sbCurrentServer(entry).url),
+      current: () => currentServer().url,
+      label: () => sbServerText(sec, currentServer().url),
       pick: async (url) => {
         await persist(sec, entry.group, { [entry.key]: url });
         render();

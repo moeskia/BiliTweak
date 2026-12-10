@@ -34,8 +34,30 @@ const state = {
 
 const cache = new Map();
 
+let serverList = null;
+
+function sbServers() {
+  if (!serverList) {
+    try {
+      const b = window.biliBridgePc || (window.parent !== window && window.parent.biliBridgePc);
+      const v = b && b.callNativeSync("store/getData", "bilitweak.sbServers");
+      if (Array.isArray(v)) {
+        const items = v.filter((s) => s && typeof s.url === "string" && typeof s.label === "string");
+        if (items.length) serverList = items;
+      }
+    } catch (e) {}
+  }
+  return serverList || SB_SERVERS;
+}
+
+// 存储值不在当前列表中（节点下线）时按首项处理
+function currentServer() {
+  const list = sbServers();
+  return list.find((s) => s.url === cfg.sbServer) || list[0];
+}
+
 function sbServerUrl() {
-  return cfg.sbServer || SB_SERVERS[0].url;
+  return currentServer().url;
 }
 
 function categoryName(category) {
@@ -436,7 +458,7 @@ function install() {
 
 async function probeServers() {
   const results = [];
-  await Promise.all(SB_SERVERS.map(async (server) => {
+  await Promise.all(sbServers().map(async (server) => {
     const result = { url: server.url, label: server.label, latency: null, status: "ok" };
     try {
       const ready = await fetchWithTimeout(server.url + "/api/ready", PROBE_TIMEOUT, (res) => res.ok);
@@ -469,4 +491,4 @@ async function probeServers() {
   return results;
 }
 
-module.exports = { install, onSettingsChange, probeServers };
+module.exports = { install, onSettingsChange, probeServers, sbServers, currentServer };
