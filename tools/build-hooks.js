@@ -18,30 +18,30 @@ function bundle(dir, fallback) {
       const name = file.slice(0, -3);
       if (names.has(name)) throw new Error("bundle: duplicate module " + name);
       names.add(name);
-      const source = fs.readFileSync(path.join(root, file), "utf8");
-      definitions.push("    // ---- module: " + name + "\r\n" +
-        "    " + JSON.stringify(name) + ": function (module, exports, require) {\r\n" +
-        source + "\r\n    },");
+      const source = fs.readFileSync(path.join(root, file), "utf8").replace(/\r\n?/g, "\n");
+      definitions.push("    // ---- module: " + name + "\n" +
+        "    " + JSON.stringify(name) + ": function (module, exports, require) {\n" +
+        source + "\n    },");
     }
   }
-  return Buffer.from("\"use strict\";\r\n" +
-    "(function () {\r\n" +
-    "  const __defs = {\r\n" +
-    definitions.join("\r\n") + "\r\n" +
-    "  };\r\n" +
-    "  const __cache = {};\r\n" +
-    "  function __require(id) {\r\n" +
-    "    const m = /^\\.\\.?\\/(?:shared\\/)?([\\w-]+?)(?:\\.js)?$/.exec(id);\r\n" +
-    "    if (!m) return (" + fallback + ")(id);\r\n" +
-    "    const name = m[1];\r\n" +
-    "    if (__cache[name]) return __cache[name].exports;\r\n" +
-    "    if (!__defs[name]) throw new Error(\"bundle: unknown module \" + id);\r\n" +
-    "    const module = (__cache[name] = { exports: {} });\r\n" +
-    "    __defs[name].call(module.exports, module, module.exports, __require);\r\n" +
-    "    return module.exports;\r\n" +
-    "  }\r\n" +
-    "  __require(\"./index\");\r\n" +
-    "})();\r\n", "utf8");
+  return Buffer.from("\"use strict\";\n" +
+    "(function () {\n" +
+    "  const __defs = {\n" +
+    definitions.join("\n") + "\n" +
+    "  };\n" +
+    "  const __cache = {};\n" +
+    "  function __require(id) {\n" +
+    "    const m = /^\\.\\.?\\/(?:shared\\/)?([\\w-]+?)(?:\\.js)?$/.exec(id);\n" +
+    "    if (!m) return (" + fallback + ")(id);\n" +
+    "    const name = m[1];\n" +
+    "    if (__cache[name]) return __cache[name].exports;\n" +
+    "    if (!__defs[name]) throw new Error(\"bundle: unknown module \" + id);\n" +
+    "    const module = (__cache[name] = { exports: {} });\n" +
+    "    __defs[name].call(module.exports, module, module.exports, __require);\n" +
+    "    return module.exports;\n" +
+    "  }\n" +
+    "  __require(\"./index\");\n" +
+    "})();\n", "utf8");
 }
 
 function buildHooks() {
