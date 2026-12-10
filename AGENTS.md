@@ -73,7 +73,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 - `live.js` / `hooks.js`：隐身直播的 WebSocket 认证改写；fetch / XHR / sendBeacon 包装
 - `styles.js` / `page.js`：页面：`applyStyles()`（各开关对应的 CSS 与 customCss）、`sweepAds()`、`fixSidebar()`、`applyVersion()`
 - `page.js`：字体：`applyConfiguredFont()`、`applyFontVar()`
-- `settings-panel.js`：设置面板：`ensureSettings()` → `buildEnhanceSection()` / `syncEnhanceSection()`、`removeNativeFontBlock()`、`enforceSettingsActive()`
+- `settings-panel.js`：设置面板：`ensureSettings()` → `buildEnhanceSection()`（按 schema 由 `groupHtml()` / `controlHtml()` 生成）/ `syncEnhanceSection()`、`dropdown()`（字体、CDN、SponsorBlock 服务器共用的下拉框）、`removeNativeFontBlock()`、`enforceSettingsActive()`
 - `driver.js`：主循环：`start()` → `schedule()` → `tick()`
 
 ## 契约
@@ -157,7 +157,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 
 ## 扩展方法
 
-- **新增配置项**：在 `src/main-hook/shared/settings-schema.js` 中添加一项，填写 `type`、`def`、`label` 与 `ui`。`ui: "toggle"` 的配置项会自动出现在面板；其他 `ui` 类型还需在 `settings-panel.js` 中放置对应控件的 markup。然后在实际使用该配置的功能模块中实现功能。
+- **新增配置项**：在 `src/main-hook/shared/settings-schema.js` 中添加一项，填写 `type`、`def`、`group` 与 `ui`，面板控件按 schema 自动生成，不需要改 `settings-panel.js`。`ui: "toggle"` 进入分组顶部的开关网格（`label` / `hint` 写在配置项上）；其他控件写成 `ui: { kind, el, label, placeholder }`，`kind` 可选 `check`、`text`、`textarea`、`lines`、`intLines`、`number`、`group`（再加 `attr` 与 `options`）、`combo`（输入框加预设下拉，再加 `options`），在分组内按 SETTINGS 中的顺序排列，相邻的 `lines`/`intLines`、`number`、`text`/`combo` 各自共用一行布局。分组内只要有 `text`/`textarea`/`lines`/`intLines`/`number`/`combo`，就会自动出现保存按钮，默认在标题栏，`GROUPS` 中写 `save: "inline"` 时放在最后一个 `text` 后面（没有 `text` 时仍放标题栏）；这些控件的值点保存（或在单行输入框按 Enter）才提交。`combo` 例外：选中预设项会立即保存该项，手动输入的内容仍等保存按钮。`check`、`group` 与开关改动即保存。`font`（`systemFont`）和 `server`（`sbServer`，带测速）是 `settings-panel.js` 里的单用途控件，不要复用到其他配置项。然后在实际使用该配置的功能模块中实现功能。
 - **覆盖新的广告接口**：`isApiUrl` 加 URL，`isAdItem` 或专用的 scrub 函数加字段规则。
 - **覆盖新的广告位**：在 `applyStyles()` 对应开关的 CSS 中加选择器。
 - **拦截新的 IPC**：不需要原结果的放进 `interceptCall`，需要改写原结果的放进 `resultTransform`。

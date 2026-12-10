@@ -281,15 +281,15 @@ async function run() {
 
   await check("panel.dropdown", async () => {
     await ev(`document.querySelector('[data-bila="cdn-host"]').click()`);
-    await waitFor(`document.querySelector('[data-bila="cdn-pop"]').classList.contains("open")`);
+    await waitFor(`document.querySelector('[data-bila="cdn-host-pop"]').classList.contains("open")`);
     await ev(`document.querySelector('[data-bila="font-btn"]').click()`);
     await waitFor(`document.querySelector('[data-bila="font-pop"]').classList.contains("open")`);
-    assert.strictEqual(await ev(`document.querySelector('[data-bila="cdn-pop"]').classList.contains("open")`), false,
+    assert.strictEqual(await ev(`document.querySelector('[data-bila="cdn-host-pop"]').classList.contains("open")`), false,
       "CDN pop did not close");
     await ev(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
     assert.strictEqual(await ev(`!!document.querySelector(".bila-enhance .bila-dropdown-pop.open")`), false, "Escape did not close");
     await ev(`document.querySelector('[data-bila="cdn-host"]').click()`);
-    await waitFor(`document.querySelector('[data-bila="cdn-pop"]').classList.contains("open")`);
+    await waitFor(`document.querySelector('[data-bila="cdn-host-pop"]').classList.contains("open")`);
     await ev(`document.querySelector(".bila-enhance h4").click()`);
     assert.strictEqual(await ev(`!!document.querySelector(".bila-enhance .bila-dropdown-pop.open")`), false, "outside click did not close");
   });
