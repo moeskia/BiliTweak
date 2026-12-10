@@ -1,6 +1,6 @@
-#requires -Version 7.0
+﻿#requires -Version 5.1
 <#
-  install.ps1 — install the version.dll BiliTweak loader for 哔哩哔哩 PC client.
+  install.ps1 - install the version.dll BiliTweak loader for the Bilibili PC client.
 
   What it does:
     1. rebuilds resources\app.asar into %LOCALAPPDATA%\BiliTweak\app.patch.asar
@@ -14,7 +14,7 @@
   simply run this script again.
 
   Examples:
-    pwsh -File install.ps1
+    powershell -File install.ps1
     pwsh -File install.ps1 -InstallDir "D:\apps\bilibili"
 #>
 param(
@@ -24,6 +24,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Windows PowerShell 5.1 reads BOM-less scripts using the system ANSI codepage.
+$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
 trap { Write-Host $_ -ForegroundColor Red; pause; exit 1 }
 $root = $PSScriptRoot
 
@@ -46,12 +48,13 @@ if (-not (Test-Admin)) {
   Write-Host "[install] not elevated; the install directory must already be writable"
 }
 
-# Discover the executable instead of embedding its Chinese filename, which can
-# turn into "????.exe" when this UTF-8 script is read with a legacy encoding.
-$exe = Get-ChildItem -LiteralPath $InstallDir -Filter *.exe -File |
-  Where-Object { (Test-Path (Join-Path $_.DirectoryName "resources\app.asar")) -and $_.BaseName -notmatch "^unins" } |
-  Select-Object -First 1 -ExpandProperty FullName
-if (-not $exe) { throw "client exe not found in: $InstallDir" }
+# Build the Chinese filename from Unicode codepoints: Windows PowerShell 5.1
+# otherwise decodes BOM-less scripts as ANSI and can corrupt shortcut targets.
+$exeName = [string][char]0x54D4 + [char]0x54E9 + [char]0x54D4 + [char]0x54E9 + ".exe"
+$exe = Join-Path $InstallDir $exeName
+if (-not (Test-Path -LiteralPath $exe)) { throw "client exe not found: $exe" }
+$asar = Join-Path $InstallDir "resources\app.asar"
+if (-not (Test-Path -LiteralPath $asar)) { throw "app.asar not found: $asar" }
 
 Write-Host "[install] stopping the client"
 Get-Process | Where-Object { $_.Path -eq $exe } | Stop-Process -Force

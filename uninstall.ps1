@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 5.1
 <#
   uninstall.ps1 — remove the version.dll BiliTweak loader.
   The client's own files were never modified, only the extra DLL is removed.
@@ -10,6 +10,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
 trap { Write-Host $_ -ForegroundColor Red; pause; exit 1 }
 if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA "BiliTweak" }
 
@@ -24,10 +25,9 @@ if (-not $isAdmin) {
   return
 }
 
-$exe = Get-ChildItem -LiteralPath $InstallDir -Filter *.exe -File -ErrorAction SilentlyContinue |
-  Where-Object { (Test-Path (Join-Path $_.DirectoryName "resources\app.asar")) -and $_.BaseName -notmatch "^unins" } |
-  Select-Object -First 1 -ExpandProperty FullName
-if ($exe) { Get-Process | Where-Object { $_.Path -eq $exe } | Stop-Process -Force }
+$exeName = [string][char]0x54D4 + [char]0x54E9 + [char]0x54D4 + [char]0x54E9 + ".exe"
+$exe = Join-Path $InstallDir $exeName
+if (Test-Path -LiteralPath $exe) { Get-Process | Where-Object { $_.Path -eq $exe } | Stop-Process -Force }
 Start-Sleep -Seconds 2
 
 function Test-BiliDll([string]$Path) {

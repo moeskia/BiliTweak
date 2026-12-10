@@ -7,13 +7,13 @@
 ## 环境要求
 
 - 哔哩哔哩 PC 客户端 v1.21.0（x64）
-- PowerShell 7（`pwsh`）
+- PowerShell 5.1 或更高版本（Windows 自带的 `powershell` 或 PowerShell 7 的 `pwsh`）
 - Node.js（安装时用它按本机客户端生成补丁；未安装时使用仓库自带的预构建补丁，仅适用于相同版本的客户端）
 
 ## 安装
 
 ```powershell
-pwsh -File install.ps1    # 会自动请求管理员权限并关闭客户端
+powershell -File install.ps1    # 会自动请求管理员权限并关闭客户端
 ```
 
 客户端不在默认目录 `C:\Program Files\bilibili` 时，加上 `-InstallDir "<安装目录>"`。
