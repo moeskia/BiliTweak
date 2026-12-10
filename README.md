@@ -12,6 +12,8 @@
 
 ## 安装
 
+双击 `install.cmd`，或执行：
+
 ```powershell
 powershell -File install.ps1    # 会自动请求管理员权限并关闭客户端
 ```
@@ -26,8 +28,10 @@ powershell -File install.ps1    # 会自动请求管理员权限并关闭客户�
 
 ## 卸载
 
+双击 `uninstall.cmd`，或执行：
+
 ```powershell
-pwsh -File uninstall.ps1
+powershell -File uninstall.ps1
 ```
 
 ## 出问题时
