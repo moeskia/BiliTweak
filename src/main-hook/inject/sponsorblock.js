@@ -34,20 +34,29 @@ const state = {
 
 const cache = new Map();
 
-let serverList = null;
+let serverInfo = null;
 
-function sbServers() {
-  if (!serverList) {
+function fallbackInfo() {
+  return { servers: SB_SERVERS, source: "内置列表" };
+}
+
+// 校验 IPC 返回的 { servers, source }；无效时回退内置列表且不缓存，保留下次重试
+function sbServerInfo() {
+  if (!serverInfo) {
     try {
       const b = window.biliBridgePc || (window.parent !== window && window.parent.biliBridgePc);
       const v = b && b.callNativeSync("store/getData", "bilitweak.sbServers");
-      if (Array.isArray(v)) {
-        const items = v.filter((s) => s && typeof s.url === "string" && typeof s.label === "string");
-        if (items.length) serverList = items;
+      if (v && Array.isArray(v.servers)) {
+        const items = v.servers.filter((s) => s && typeof s.url === "string" && typeof s.label === "string");
+        if (items.length) serverInfo = { servers: items, source: typeof v.source === "string" ? v.source : "内置列表" };
       }
     } catch (e) {}
   }
-  return serverList || SB_SERVERS;
+  return serverInfo || fallbackInfo();
+}
+
+function sbServers() {
+  return sbServerInfo().servers;
 }
 
 // 存储值不在当前列表中（节点下线）时按首项处理
@@ -491,4 +500,4 @@ async function probeServers() {
   return results;
 }
 
-module.exports = { install, onSettingsChange, probeServers, sbServers, currentServer };
+module.exports = { install, onSettingsChange, probeServers, sbServers, sbServerInfo, currentServer };

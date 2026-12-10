@@ -8,15 +8,16 @@ const { ROOT, log } = require("./log");
 const { cfg } = require("./settings");
 const { SB_SERVERS, normalizeSbServer } = require("../shared/settings-schema");
 
-// 主源失败时用备源（国内镜像）
+// 主源失败时用备源（国内镜像）；name 供设置面板显示
 const SOURCES = [
-  "https://raw.githubusercontent.com/BilibiliSponsorBlock/server_list/main/data/servers.json",
-  "https://nkbe.top/bilisponsorblock/servers.v4.json",
+  { name: "GitHub 主源", url: "https://raw.githubusercontent.com/BilibiliSponsorBlock/server_list/main/data/servers.json" },
+  { name: "nkbe.top 镜像", url: "https://nkbe.top/bilisponsorblock/servers.v4.json" },
 ];
 const CACHE_FILE = path.join(ROOT, "sb-servers.json");
 const REGIONS = { "CN-GZ": "广州", HK: "香港", TW: "台湾" };
 
 let list = SB_SERVERS;
+let source = "内置列表";
 
 // 上游 schema v4 → [{ label, url }]；无可用项返回 null
 function parse(text) {
@@ -56,17 +57,18 @@ function fetchText(net, url) {
 
 async function refresh(net) {
   let error = "";
-  for (const url of SOURCES) {
+  for (const item of SOURCES) {
     try {
-      const text = await fetchText(net, url);
+      const text = await fetchText(net, item.url);
       const parsed = parse(text);
       if (!parsed) throw new Error("bad payload");
       list = parsed;
+      source = item.name;
       try {
         fs.mkdirSync(ROOT, { recursive: true });
         fs.writeFileSync(CACHE_FILE, text);
       } catch (e) {}
-      log("sb servers updated:", list.length, "from", url);
+      log("sb servers updated:", list.length, "from", item.url);
       return;
     } catch (e) {
       error = (e && e.message) || String(e);
@@ -78,15 +80,18 @@ async function refresh(net) {
 function install(electron) {
   try {
     const cached = parse(fs.readFileSync(CACHE_FILE, "utf8"));
-    if (cached) list = cached;
+    if (cached) {
+      list = cached;
+      source = "本地缓存";
+    }
   } catch (e) {}
   electron.app.once("browser-window-created", () => {
     if (cfg.sponsorBlock) refresh(electron.net);
   });
 }
 
-function servers() {
-  return list;
+function info() {
+  return { servers: list, source };
 }
 
-module.exports = { install, servers, parse };
+module.exports = { install, info, parse };

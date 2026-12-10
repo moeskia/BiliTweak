@@ -5,7 +5,7 @@
 const { cfg, saveCfg, publicCfg, broadcast, applySettingsPayload } = require("./settings");
 const { log } = require("./log");
 const { augmentFonts, isSysFont } = require("./fonts");
-const { servers } = require("./sb-servers");
+const { info } = require("./sb-servers");
 
 let electron;
 
@@ -48,7 +48,7 @@ function interceptCall(channel, args) {
     return { value: true };
   }
   if (channel === "store/getData" && args[0] === "bilitweak.settings") return { value: publicCfg() };
-  if (channel === "store/getData" && args[0] === "bilitweak.sbServers") return { value: servers() };
+  if (channel === "store/getData" && args[0] === "bilitweak.sbServers") return { value: info() };
   if (channel === "store/setData" && args[0] === "bilitweak.settings") return { value: applySettingsPayload(args[1]) };
   if (channel === "config/getSystemFont" && cfg.systemFont) return { value: cfg.systemFont };
   if (channel === "config/setSystemFont") {

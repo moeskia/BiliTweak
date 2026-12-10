@@ -3,7 +3,7 @@ const { SETTINGS, GROUPS } = require("../shared/settings-schema");
 const { cfg, state, bridge, readCfg } = require("./config");
 const { applyStyles, applyVersion } = require("./styles");
 const { applyConfiguredFont, applyFontVar } = require("./page");
-const { probeServers, sbServers, currentServer } = require("./sponsorblock");
+const { probeServers, sbServers, sbServerInfo, currentServer } = require("./sponsorblock");
 
 
 /* ------------------------------------------------------------------ settings panel */
@@ -227,6 +227,13 @@ function sbServerText(sec, url) {
   return text;
 }
 
+function renderSbSource(sec) {
+  const el = sec.querySelector('[data-bila="sb-server-source"]');
+  if (!el) return;
+  const info = sbServerInfo();
+  el.textContent = "列表来源：" + info.source + "（" + info.servers.length + " 个节点）";
+}
+
 function bindServer(sec, entry) {
   const el = entry.ui.el;
   const render = sec.__bilaRender[el] = dropdown(sec.querySelector('[data-bila="' + el + '-btn"]'),
@@ -239,6 +246,8 @@ function bindServer(sec, entry) {
         render();
       },
     });
+  sec.__bilaRender[el + "-source"] = () => renderSbSource(sec);
+  renderSbSource(sec);
   const speed = sec.querySelector('[data-bila="' + el + '-speedtest"]');
   speed.addEventListener("click", async () => {
     speed.disabled = true;
@@ -305,7 +314,7 @@ function controlHtml(entry, prev, inlineSave) {
     case "font":
       return `<p class="b_text text2">${ui.label}</p><div class="bila-dropdown"><button type="button" class="vui_button dropdown_select--button mt_sm p_relative fs_4 text_ellipsis text_left" data-bila="${ui.el}-btn"><span data-bila="${ui.el}-label">系统默认</span>${ARROW}</button><div class="bila-dropdown-pop" data-bila="${ui.el}-pop"></div></div>`;
     case "server":
-      return `<div class="bila-key-row bila-sb-server-row mt_sm"><span class="b_text bila-key-label">${ui.label}</span><div class="bila-dropdown" title="点击选项立即保存"><button type="button" class="vui_button dropdown_select--button p_relative fs_4 text_ellipsis text_left" data-bila="${ui.el}-btn"><span data-bila="${ui.el}-label"></span>${ARROW}</button><div class="bila-dropdown-pop" data-bila="${ui.el}-pop"></div></div><button type="button" class="vui_button" data-bila="${ui.el}-speedtest">测速</button></div>`;
+      return `<div class="bila-key-row bila-sb-server-row mt_sm"><span class="b_text bila-key-label">${ui.label}</span><div class="bila-dropdown" title="点击选项立即保存"><button type="button" class="vui_button dropdown_select--button p_relative fs_4 text_ellipsis text_left" data-bila="${ui.el}-btn"><span data-bila="${ui.el}-label"></span>${ARROW}</button><div class="bila-dropdown-pop" data-bila="${ui.el}-pop"></div></div><button type="button" class="vui_button" data-bila="${ui.el}-speedtest">测速</button></div><p class="b_text text3 mt_sm" data-bila="sb-server-source"></p>`;
     case "group": {
       // consecutive checkbox rows stack without a gap, like the toggle grid
       const gap = prev && kindOf(prev) === "group" ? "" : " mt_sm";
@@ -464,6 +473,7 @@ function syncEnhanceSection(sec) {
           break;
         case "server":
           sec.__bilaRender[ui.el]();
+          if (sec.__bilaRender[ui.el + "-source"]) sec.__bilaRender[ui.el + "-source"]();
           break;
         case "font":
           refreshFont(sec);

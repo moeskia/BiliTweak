@@ -121,7 +121,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 | 通道 | 行为 |
 | --- | --- |
 | `store/getData("bilitweak.settings")` | 返回 `publicCfg()` |
-| `store/getData("bilitweak.sbServers")` | 返回服务器列表 `[{label,url}]`（远程 → 缓存 → 内置） |
+| `store/getData("bilitweak.sbServers")` | 返回 `{servers:[{label,url}], source}`（远程 → 缓存 → 内置）；`source` 为 `GitHub 主源` / `nkbe.top 镜像` / `本地缓存` / `内置列表` |
 | `store/setData("bilitweak.settings", partial)` | 合并写入，未传的键保持不变，然后广播 `bilitweak/settingsChange` |
 | `system/getFontsInfo` | 在原列表后追加系统字体族（`dataFont = "sysfont_" + UTF-8 hex`） |
 | `config/getSystemFont` / `config/setSystemFont` | `sysfont_*` 由 hook 处理，并广播 `config/systemFontChange`；其他字体交还原逻辑 |
@@ -156,7 +156,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 - **广告判定只看字段**（`goto`、`card_goto`、`card_type`、`is_ad`、`business_info`、`business_mark`），不按标题判定，以免误伤正常视频；其中带 `business_info.archive.aid` 的广告项属于商业推广视频，由 `filterPromotedVideos` 独立控制，其他广告仍由 `filterFeedAds` 控制。
 - **热补丁**：客户端自带的 `UpdateService` 在启动时拉取补丁列表（`main.log` 中的 `Patch info`），命中分桶后从 `https://dl.hdslb.com/mobile/pack/bili_win/<jobId>/` 下载 zip，解压到 `%APPDATA%\bilibili\resource\<hash>.asar`，界面版本随之变化（`resource\.version`）。这条链路不经过 electron-updater 和更新 IPC，因此 `updater.js` 在 Node `http`/`https` 与 Electron `net` 层按 URL 拦截。已下载的补丁不会被删除，开启 `disableUpdate` 只阻止之后的补丁。
 - **已知无害日志**：`addScriptToEvaluateOnNewDocument failed: target closed`，来自一闪而过的 splash 窗口。
-- **空降助手服务器列表**：启动时（开窗口的主进程、`sponsorBlock` 开启时）依次尝试两个源（GitHub 主源、国内镜像备源），用 `electron.net` 拉取，成功后缓存原始 JSON 到 `sb-servers.json`；失败且无缓存时回退内置列表。`sbServer` 只做 https origin 格式校验，列表归属由 inject 的 `currentServer()` 判断（不在列表中按首项处理）。
+- **空降助手服务器列表**：启动时（开窗口的主进程、`sponsorBlock` 开启时）依次尝试两个源（GitHub 主源、国内镜像备源），用 `electron.net` 拉取，成功后缓存原始 JSON 到 `sb-servers.json`；失败且无缓存时回退内置列表。`sbServer` 只做 https origin 格式校验，列表归属由 inject 的 `currentServer()` 判断（不在列表中按首项处理）。设置面板在服务器下拉框下方显示列表来源与节点数。
 
 ## 扩展方法
 
