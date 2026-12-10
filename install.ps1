@@ -46,13 +46,15 @@ if (-not (Test-Admin)) {
   Write-Host "[install] not elevated; the install directory must already be writable"
 }
 
-$exe = Join-Path $InstallDir "哔哩哔哩.exe"
-$asar = Join-Path $InstallDir "resources\app.asar"
-if (-not (Test-Path $exe)) { throw "client exe not found: $exe" }
-if (-not (Test-Path $asar)) { throw "app.asar not found: $asar" }
+# Discover the executable instead of embedding its Chinese filename, which can
+# turn into "????.exe" when this UTF-8 script is read with a legacy encoding.
+$exe = Get-ChildItem -LiteralPath $InstallDir -Filter *.exe -File |
+  Where-Object { (Test-Path (Join-Path $_.DirectoryName "resources\app.asar")) -and $_.BaseName -notmatch "^unins" } |
+  Select-Object -First 1 -ExpandProperty FullName
+if (-not $exe) { throw "client exe not found in: $InstallDir" }
 
 Write-Host "[install] stopping the client"
-Get-Process -Name "哔哩哔哩" -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
 Start-Sleep -Seconds 2
 
 $legacyDir = Join-Path $env:LOCALAPPDATA "BiliEnhance"
@@ -113,6 +115,25 @@ if (Test-Path $targetDll) {
   }
 }
 Copy-Item $dll $targetDll -Force
+
+# Repair shortcuts whose Chinese target was corrupted to question marks.
+$shell = New-Object -ComObject WScript.Shell
+$shortcutRoots = @(
+  [Environment]::GetFolderPath("Desktop"),
+  [Environment]::GetFolderPath("CommonDesktopDirectory"),
+  [Environment]::GetFolderPath("Programs"),
+  [Environment]::GetFolderPath("CommonPrograms")
+) | Select-Object -Unique
+Get-ChildItem -LiteralPath $shortcutRoots -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+  $shortcut = $shell.CreateShortcut($_.FullName)
+  if ($shortcut.TargetPath.StartsWith($InstallDir.TrimEnd("\") + "\", [StringComparison]::OrdinalIgnoreCase) -and
+      -not (Test-Path -LiteralPath $shortcut.TargetPath) -and
+      [IO.Path]::GetFileName($shortcut.TargetPath) -match "^\?+\.exe$") {
+    $shortcut.TargetPath = $exe
+    $shortcut.Save()
+    Write-Host "[install] repaired shortcut: $($_.FullName)"
+  }
+}
 
 Write-Host ""
 Write-Host "[install] done"

@@ -24,7 +24,10 @@ if (-not $isAdmin) {
   return
 }
 
-Get-Process -Name "哔哩哔哩" -ErrorAction SilentlyContinue | Stop-Process -Force
+$exe = Get-ChildItem -LiteralPath $InstallDir -Filter *.exe -File -ErrorAction SilentlyContinue |
+  Where-Object { (Test-Path (Join-Path $_.DirectoryName "resources\app.asar")) -and $_.BaseName -notmatch "^unins" } |
+  Select-Object -First 1 -ExpandProperty FullName
+if ($exe) { Get-Process | Where-Object { $_.Path -eq $exe } | Stop-Process -Force }
 Start-Sleep -Seconds 2
 
 function Test-BiliDll([string]$Path) {
