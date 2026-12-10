@@ -3,7 +3,7 @@
   "sourceSize": 40192669,
   "sourceMtimeMs": 1686882544000,
   "patchSize": 39104613,
-  "sha256": "30d66e73707bd675da628f8a1de335110dc15d169b50b972d7e42e2a4a81a9f6",
-  "builtAt": "2026-12-10T13:25:47.570Z",
+  "sha256": "8cacaa682f1d0e20f098935a69dea61b6f3ec5446892ebae914e0866cdfac2fb",
+  "builtAt": "2026-12-10T13:30:12.479Z",
   "builder": "asar-patch.js"
 }

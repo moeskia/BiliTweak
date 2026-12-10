@@ -2083,7 +2083,7 @@ html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-enhance .bila-field>.vui_input{display:block}
 .bila-enhance .bila-inline{display:flex;align-items:center;gap:8px}
 .bila-enhance .bila-inline [data-bila-status]:empty{display:none}
-.bila-enhance [data-bila-status]{font-size:14px}
+.bila-enhance [data-bila-status]{font-size:12px}
 .bila-enhance.bila-narrow .bila-block-grid,
 .bila-enhance.bila-narrow .bila-number-row,
 .bila-enhance.bila-narrow .bila-toggle-grid{grid-template-columns:1fr}
