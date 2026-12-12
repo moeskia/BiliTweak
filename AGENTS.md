@@ -53,6 +53,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 | [tools/asar-patch.js](tools/asar-patch.js) | 构建 | 读取原 asar，加入两个 hook 文件，在入口前插入 `require`，生成补丁 asar 与 `stamp.bin` |
 | [tools/cdp*.js](tools/) | 调试 | 连接 `--remote-debugging-port=9333`：执行 JS、截图、抓异常、导出脚本、注入文件 |
 | [test/verapi_test.cpp](test/verapi_test.cpp) | 测试 | 验证 version.dll 导出转发 |
+| [test/*-test.js](test/) / [test/install-regression.ps1](test/install-regression.ps1) / [test/redirect_test.cpp](test/redirect_test.cpp) | 测试 | 页面、配置持久化、CDP 失败恢复、安装保护与原生指纹回归 |
 | [build.ps1](build.ps1) / [install.ps1](install.ps1) / [uninstall.ps1](uninstall.ps1) | 部署 | 编译、安装（自动 UAC 提权）、卸载 |
 
 ### tweak-boot.js 关键函数
@@ -122,7 +123,8 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 | --- | --- |
 | `store/getData("bilitweak.settings")` | 返回 `publicCfg()` |
 | `store/getData("bilitweak.sbServers")` | 返回 `{servers:[{label,url}], source}`（远程 → 缓存 → 内置）；`source` 为 `GitHub 主源` / `nkbe.top 镜像` / `本地缓存` / `内置列表` |
-| `store/setData("bilitweak.settings", partial)` | 合并写入，未传的键保持不变，然后广播 `bilitweak/settingsChange` |
+| `store/setData("bilitweak.settings", partial)` | 原子持久化成功后合并生效并广播 `bilitweak/settingsChange`；失败保留原配置，异步调用拒绝，同步调用返回 `false` |
+| `bilitweak/sbServersChange`（广播） | 远程服务器列表更新成功后发送 `{servers:[{label,url}], source}`，页面刷新缓存及下拉选项 |
 | `system/getFontsInfo` | 在原列表后追加系统字体族（`dataFont = "sysfont_" + UTF-8 hex`） |
 | `config/getSystemFont` / `config/setSystemFont` | `sysfont_*` 由 hook 处理，并广播 `config/systemFontChange`；其他字体交还原逻辑 |
 | `app/version` / `app/getAppInfo` | 设置了 `fakeVersion` 时改写 `version` / `install_version` |
@@ -138,15 +140,16 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 | `app.patch.asar` | 补丁 asar |
 | `stamp.bin` | 原 asar 指纹：`uint64 size` + `uint64 FILETIME(UTC)` |
 | `settings.json` | 配置 |
+| `settings.json.<pid>.tmp` | 按进程隔离的原子保存临时文件；写完并同步磁盘后替换 `settings.json`，遇到 EPERM/EBUSY/EACCES 时短暂退避重试（最多 5 次尝试），最终失败删除临时文件 |
 | `sb-servers.json` | 上游服务器列表原始 JSON 缓存 |
-| `dll.log` | 第 1 层日志：`redirect armed` / `stamp mismatch` |
-| `hook.log` | 第 2 层日志：`document-start injection armed`、`update IPC blocked`、`hot patch request blocked`、`settings changed`、`sb servers updated`、`sb servers fetch failed`、`safe mode: skipped all hooks for this launch`、退出诊断 `quit: ...` |
+| `dll.log` | 第 1 层日志：`redirect armed` / `stamp mismatch` / `redirect disarmed: <原因>`（原因为 `stamp mismatch` 或 `app.asar not found`；`stamp.bin` 暂时不可读时保持当前状态） |
+| `hook.log` | 第 2 层日志：`document-start injection armed`、`update IPC blocked`、`hot patch request blocked`、`settings changed`、`settings write failed:`、`ipc intercept failed:`、`sb servers updated`、`sb servers fetch failed`、`safe mode: skipped all hooks for this launch`、退出诊断 `quit: ...` |
 
 ## 不变量与易错点
 
 - **模块构建**：boot 与 inject 均使用 CommonJS 模块，由小打包器封装，模块副作用只由各自的 `index.js` 按顺序初始化；模块之间不得有循环依赖。inject 的共享可变值放在 `config.js` 的 `state` 对象中，配置变更通过 `onChange()` 通知。运行 `node tools/build-hooks.js` 进行语法检查。
 - **原 asar 只读**：第 1 层只重定向，不写入原文件。客户端更新替换 asar 后指纹不再匹配，DLL 自动停止重定向，客户端以原版运行，重新执行 `install.ps1` 即可恢复。
-- **DLL 自识别**：DLL 内嵌 ASCII 标记 `BiliTweak/version.dll`。安装时会把非本工具的 `version.dll` 备份为 `.bak`，卸载时只恢复这种备份。
+- **DLL 自识别**：DLL 内嵌 ASCII 标记 `BiliTweak/version.dll`。安装时会把非本工具的 `version.dll` 备份为 `.bak`；已有不同内容的第三方备份时停止安装。卸载只删除本工具 DLL，不覆盖后来放入的第三方 DLL，重复卸载保留已恢复文件；数据目录含重解析点时拒绝递归删除。
 - **重定向范围**：只匹配 `<exe目录>\resources\app.asar`。补丁文件打不开时回退到原文件。Worker 线程每 4 秒给后来加载的 DLL 补 IAT。
 - **同步 IPC**：`ipcMain.on` 对应 `sendSync`，必须在监听器设置 `event.returnValue` 时同步完成改写（`wrapSyncHandler` 用 Proxy 的 set 陷阱实现），否则会丢失回复或死锁。
 - **伪装版本**：需要同时覆盖 `app.getVersion()`，并把 updater 的 `currentVersion` 设为**字符串**（传 SemVer 对象会报 `Invalid version. Must be a string`）。不合法的 semver 只用于界面显示，不参与更新比较。
@@ -156,7 +159,10 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 - **广告判定只看字段**（`goto`、`card_goto`、`card_type`、`is_ad`、`business_info`、`business_mark`），不按标题判定，以免误伤正常视频；其中带 `business_info.archive.aid` 的广告项属于商业推广视频，由 `filterPromotedVideos` 独立控制，其他广告仍由 `filterFeedAds` 控制。
 - **热补丁**：客户端自带的 `UpdateService` 在启动时拉取补丁列表（`main.log` 中的 `Patch info`），命中分桶后从 `https://dl.hdslb.com/mobile/pack/bili_win/<jobId>/` 下载 zip，解压到 `%APPDATA%\bilibili\resource\<hash>.asar`，界面版本随之变化（`resource\.version`）。这条链路不经过 electron-updater 和更新 IPC，因此 `updater.js` 在 Node `http`/`https` 与 Electron `net` 层按 URL 拦截。已下载的补丁不会被删除，开启 `disableUpdate` 只阻止之后的补丁。
 - **已知无害日志**：`addScriptToEvaluateOnNewDocument failed: target closed`，来自一闪而过的 splash 窗口。
-- **空降助手服务器列表**：启动时（开窗口的主进程、`sponsorBlock` 开启时）依次尝试两个源（GitHub 主源、国内镜像备源），用 `electron.net` 拉取，成功后缓存原始 JSON 到 `sb-servers.json`；失败且无缓存时回退内置列表。`sbServer` 只做 https origin 格式校验，列表归属由 inject 的 `currentServer()` 判断（不在列表中按首项处理）。设置面板在服务器下拉框下方显示列表来源与节点数。
+- **空降助手服务器列表**：启动时（开窗口的主进程、`sponsorBlock` 开启时）依次尝试两个源（GitHub 主源、国内镜像备源），用 `electron.net` 拉取，成功后缓存原始 JSON 到 `sb-servers.json` 并广播 `bilitweak/sbServersChange`；失败且无缓存时回退内置列表。服务器列表和匿名弹幕响应体各限制 256KB。`sbServer` 只做 https origin 格式校验，列表归属由 inject 的 `currentServer()` 判断（不在列表中按首项处理）。设置面板在服务器下拉框下方显示列表来源与节点数。
+- **空降助手失败恢复**：同一视频的片段请求失败后最多请求 3 次，重试间隔为 2 秒、4 秒；旧视频或旧节点的响应不会覆盖当前片段。类别变更立即重算当前动作并恢复已取消的静音。
+- **设置草稿**：文本控件按字段保留未保存输入，其他开关或窗口广播不会覆盖草稿；保存成功后只清除本次提交且提交期间未继续编辑的字段。
+- **字体同步**：每个注入页面都订阅 `config/systemFontChange`，清除缓存后重新应用当前字体，无需打开设置面板。
 
 ## 扩展方法
 
@@ -172,6 +178,8 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 
 ```powershell
 node tools/build-hooks.js                       # 构建 hook 并语法检查
+node --test test/*-test.js                      # 隔离 Node 回归，无需客户端
+pwsh -File test/install-regression.ps1          # 临时目录中的安装/卸载保护回归
 node tools/cdp-selftest.js                      # 黑盒回归（需要客户端开放 CDP 9333）
 pwsh -File build.ps1                                  # 编译 dist\version.dll
 pwsh -File build.ps1 -Asar "<安装目录>\resources\app.asar"   # 同时重建 dist\app.patch.asar
@@ -179,7 +187,9 @@ pwsh -File install.ps1 [-InstallDir <dir>] [-DataDir <dir>]
 pwsh -File uninstall.ps1 [-InstallDir <dir>] [-DataDir <dir>]
 ```
 
-- `install.ps1` 会用 Node 从**当前安装的** asar 重新生成补丁；`dist\app.patch.asar` 只是离线回退。
+- `install.ps1` 会用 Node 从**当前安装的** asar 重新生成补丁；无 Node 时，只有安装的 asar 大小与 FILETIME 均匹配 `dist\stamp.bin` 才使用预构建补丁，否则停止安装。
+- `tools/cdp.js` 的列表请求、握手、命令均有超时，断线拒绝待处理命令。自测超时后停止该项后续操作并等待在途 CDP 命令结束；无法证明空闲时终止测试并报告恢复失败，不与晚到命令交叉写入。自测恢复原始配置及原始 hash。
+- 原生回归可用 x64 g++ 编译：`g++ -O2 -static-libgcc -static-libstdc++ -o analysis/verapi_test.exe test/verapi_test.cpp -lshell32`，再执行 `analysis/verapi_test.exe "<仓库绝对路径>\dist\version.dll"`；`test/redirect_test.cpp` 以相同参数编译（不需要 `-lshell32`）后直接运行。
 - 提权后若变成另一个管理员账户，`%LOCALAPPDATA%` 会指向那个账户，此时需要显式传入 `-DataDir`。
 - 从改名前的 BiliEnhance 升级：重新执行 `install.ps1`。若 `%LOCALAPPDATA%\BiliTweak` 不存在，会把旧的 `%LOCALAPPDATA%\BiliEnhance` 整体移过来（设置保留）；旧版 `version.dll` 会被识别为本工具并直接覆盖，不会备份成 `.bak`。`uninstall.ps1` 会同时清理新旧两个目录。
 
