@@ -8,8 +8,8 @@
 // ---------------------------------------------------------------- API rewriting
 
 const { cfg, state, readCfg } = require("./config");
-const { HIT_HINT, REPLY_HIT, hasBlockRules, scrubFeed } = require("./feed");
-const { scrubComments } = require("./comments");
+const { HIT_HINT, hasBlockRules, scrubFeed } = require("./feed");
+const { REPLY_HIT, scrubComments } = require("./comments");
 
 function isFeedUrl(u) {
   if (typeof u !== "string") return false;
@@ -85,10 +85,10 @@ function isApiUrl(u) {
   );
 }
 
-// text enables the cheap regex prefilters; already-parsed XHR responses pass null and skip them.
+// Escaped JSON keys/URLs may hide markers; parse those and already-parsed XHR objects unconditionally.
 function scrubJson(j, url, text) {
   if (!state.cfgLoaded) readCfg();
-  const hit = (re) => text === null || re.test(text);
+  const hit = (re) => text === null || text.includes("\\") || re.test(text);
   const feed = isFeedUrl(url);
   let changed = false;
   if (((cfg.filterFeedAds || cfg.filterPromotedVideos) && hit(HIT_HINT) ||
@@ -131,6 +131,7 @@ module.exports = { isApiUrl, rewrite, rewriteObject, isTelemetryUrl };
 
 // Feature 3: hideCommentAds — strip goods/commercial jump_url entries from reply JSON
 const GOODS_RE = /mall\.bilibili\.com|gaoneng|cm\.bilibili\.com|taobao\.com|tb\.cn|jd\.com|pinduoduo/i;
+const REPLY_HIT = new RegExp('"(?:cm|cm_info|goods_item_id|goods_show_type)"\\s*:|' + GOODS_RE.source, "i");
 
 function isGoodsJumpUrl(v) {
   if (!v || typeof v !== "object") return false;
@@ -191,7 +192,7 @@ function scrubComments(j) {
   return changed;
 }
 
-module.exports = { scrubComments };
+module.exports = { REPLY_HIT, scrubComments };
 
     },
     // ---- module: config
@@ -260,10 +261,13 @@ function listenCfg() {
   try {
     const b = bridge();
     if (!b || typeof b.addListener !== "function") return false;
-    b.addListener("bilitweak/settingsChange", () => {
-      readCfg();
-      for (const fn of changeListeners) fn();
-    });
+    for (const channel of ["bilitweak/settingsChange", "config/systemFontChange", "bilitweak/sbServersChange"]) {
+      b.addListener(channel, () => {
+        if (channel === "bilitweak/settingsChange") readCfg();
+        if (channel === "config/systemFontChange") state.expectedFontData = null;
+        for (const fn of changeListeners) fn(channel);
+      });
+    }
     return true;
   } catch (e) { return false; }
 }
@@ -363,8 +367,7 @@ const { cfg, state } = require("./config");
 
 const AD_GOTO = /^(ad|ad_|ad-|banner|banner_)/i;
 const AD_TYPE = /^(ad|banner)(_|$)|_(ad|banner)(_|$)/i;
-const HIT_HINT = /"business_info"|"business_card"|"is_ad"\s*:\s*true|"goto"\s*:\s*"ad/;
-const REPLY_HIT = /"cm_info"|"cm"\s*:|mall\.bilibili|gaoneng|goods_item_id/;
+const HIT_HINT = /"(?:goto|card_goto|card_type|is_ad|business_info|business_mark|business_card)"\s*:/;
 
 function isAdItem(x) {
   if (!x || typeof x !== "object") return false;
@@ -426,7 +429,10 @@ function matchKeyword(text, matchers) {
     if (typeof m === "string") {
       if (lower.indexOf(m) !== -1) return true;
     } else if (m && typeof m.test === "function") {
-      try { if (m.test(text)) return true; } catch (e) {}
+      try {
+        m.lastIndex = 0;
+        if (m.test(text)) return true;
+      } catch (e) {}
     }
   }
   return false;
@@ -493,7 +499,7 @@ function scrubFeed(j, blockOk) {
   return changed;
 }
 
-module.exports = { HIT_HINT, REPLY_HIT, hasBlockRules, scrubFeed };
+module.exports = { HIT_HINT, hasBlockRules, scrubFeed };
 
     },
     // ---- module: hooks
@@ -626,8 +632,8 @@ require("./settings-panel").install();
 const sponsorblock = require("./sponsorblock");
 sponsorblock.install();
 const driver = require("./driver");
-config.onChange(driver.onSettingsChange);
 config.onChange(sponsorblock.onSettingsChange);
+config.onChange(driver.onSettingsChange);
 config.state.cfgListening = config.listenCfg();
 driver.install();
 
@@ -843,8 +849,10 @@ function applyConfiguredFont(force) {
       const cur = b.callNativeSync("config/getSystemFont");
       state.expectedFontData = cur && typeof cur.dataFont === "string" ? cur.dataFont : "";
     }
-    if (state.expectedFontData && state.expectedFontData.indexOf("sysfont_") === 0 &&
-        document.documentElement.getAttribute("data-font") !== state.expectedFontData) {
+    const current = document.documentElement.getAttribute("data-font") || "";
+    if (state.expectedFontData !== null &&
+        (state.expectedFontData.indexOf("sysfont_") === 0 || current.indexOf("sysfont_") === 0) &&
+        current !== state.expectedFontData) {
       document.documentElement.setAttribute("data-font", state.expectedFontData);
     }
   } catch (e) {}
@@ -887,13 +895,28 @@ function status(sec, group, text) {
 }
 
 async function persist(sec, group, patch) {
+  const submitted = SETTINGS.filter((entry) => Object.hasOwn(patch, entry.key) && SAVED_KINDS.includes(kindOf(entry)))
+    .map((entry) => {
+      const input = sec.querySelector('[data-bila="' + entry.ui.el + '"]');
+      const dirty = sec.__bilaDirty.has(entry.key);
+      sec.__bilaDirty.add(entry.key);
+      return { entry, input, value: input.value, dirty };
+    });
   try {
-    await bridge().callNative("store/setData", "bilitweak.settings", patch);
+    const result = await bridge().callNative("store/setData", "bilitweak.settings", patch);
+    if (result !== true) throw new Error("settings rejected");
     readCfg();
+    for (const item of submitted) {
+      if (item.input.value === item.value) sec.__bilaDirty.delete(item.entry.key);
+    }
+    syncEnhanceSection(sec);
     applyStyles();
     status(sec, group, "已保存");
     return true;
   } catch (e) {
+    for (const item of submitted) {
+      if (!item.dirty) sec.__bilaDirty.delete(item.entry.key);
+    }
     status(sec, group, "保存失败");
     return false;
   }
@@ -941,22 +964,27 @@ function openDropdown(pop, scrollActive) {
 // texts, the active option and the label.
 function dropdown(trigger, pop, values, { text, current, pick, label }) {
   const isInput = trigger.tagName === "INPUT";
-  pop.innerHTML = "";
-  for (const value of values) {
-    const opt = document.createElement("div");
-    opt.className = "dropdown_select--option cs_pointer";
-    opt.__bilaValue = value;
-    const title = document.createElement("div");
-    title.className = "dropdown_select--option-title";
-    opt.appendChild(title);
-    opt.addEventListener("click", (event) => {
-      event.stopPropagation();
-      closeDropdown(pop);
-      pick(value);
-    });
-    pop.appendChild(opt);
-  }
+  let rendered = null;
   const render = () => {
+    const options = typeof values === "function" ? values() : values;
+    if (!rendered || rendered.length !== options.length || options.some((value, index) => value !== rendered[index])) {
+      rendered = options.slice();
+      pop.innerHTML = "";
+      for (const value of options) {
+        const opt = document.createElement("div");
+        opt.className = "dropdown_select--option cs_pointer";
+        opt.__bilaValue = value;
+        const title = document.createElement("div");
+        title.className = "dropdown_select--option-title";
+        opt.appendChild(title);
+        opt.addEventListener("click", (event) => {
+          event.stopPropagation();
+          closeDropdown(pop);
+          pick(value);
+        });
+        pop.appendChild(opt);
+      }
+    }
     const cur = current();
     for (const opt of pop.children) {
       opt.firstChild.textContent = text(opt.__bilaValue);
@@ -987,7 +1015,6 @@ function dropdown(trigger, pop, values, { text, current, pick, label }) {
 // The font is not part of bilitweak.settings: it lives behind config/getSystemFont, so the
 // panel re-reads it on build, on config/systemFontChange and on every settings sync.
 const FONT = SETTINGS.find((entry) => kindOf(entry) === "font");
-let fontListening = false;
 
 function refreshFont(sec) {
   const render = sec.__bilaRender[FONT.ui.el];
@@ -1019,14 +1046,6 @@ function populateFonts(sec) {
       pick: (id) => selectFont(sec, byId.get(id)),
     });
   refreshFont(sec);
-  // registered once per page; the handler finds whichever panel is current
-  if (!fontListening && typeof b.addListener === "function") {
-    fontListening = true;
-    b.addListener("config/systemFontChange", () => {
-      const current = document.querySelector(".bila-enhance");
-      if (current) refreshFont(current);
-    });
-  }
 }
 
 async function selectFont(sec, font) {
@@ -1034,7 +1053,8 @@ async function selectFont(sec, font) {
   if (!b) return;
   status(sec, FONT.group, "正在切换…");
   try {
-    await b.callNative("config/setSystemFont", font);
+    const result = await b.callNative("config/setSystemFont", font);
+    if (result === false) throw new Error("font rejected");
     sec.__bilaFontId = font.id;
     sec.__bilaFontName = font.name || font.id;
     state.expectedFontData = font.dataFont || "";
@@ -1095,7 +1115,7 @@ function renderSbSource(sec) {
 function bindServer(sec, entry) {
   const el = entry.ui.el;
   const render = sec.__bilaRender[el] = dropdown(sec.querySelector('[data-bila="' + el + '-btn"]'),
-    sec.querySelector('[data-bila="' + el + '-pop"]'), sbServers().map((server) => server.url), {
+    sec.querySelector('[data-bila="' + el + '-pop"]'), () => sbServers().map((server) => server.url), {
       text: (url) => sbServerText(sec, url),
       current: () => currentServer().url,
       label: () => sbServerText(sec, currentServer().url),
@@ -1240,10 +1260,16 @@ function buildEnhanceSection() {
   const sec = document.createElement("div");
   sec.className = "settings_content--item bila-enhance";
   sec.__bilaRender = {};
+  sec.__bilaDirty = new Set();
   sec.innerHTML = `<h4 class="b_text mt_0">增强设置</h4>${GROUPS.map(groupHtml).join("")}`;
   const resize = () => sec.classList.toggle("bila-narrow", sec.clientWidth < 640);
   if (typeof ResizeObserver === "function") new ResizeObserver(resize).observe(sec);
   resize();
+
+  sec.addEventListener("input", (event) => {
+    const entry = SETTINGS.find((item) => item.ui && item.ui.el === event.target.dataset.bila && SAVED_KINDS.includes(kindOf(item)));
+    if (entry) sec.__bilaDirty.add(entry.key);
+  });
 
   // Client stylesheet draws checked state via label class, not input:checked
   sec.addEventListener("change", async (event) => {
@@ -1304,7 +1330,7 @@ function syncEnhanceSection(sec) {
       const value = cfg[entry.key];
       const input = kind === "toggle" ? sec.querySelector('[data-bila-toggle="' + entry.key + '"]')
         : ui.el ? sec.querySelector('[data-bila="' + ui.el + '"]') : null;
-      if (input && input === document.activeElement && kind !== "toggle" && kind !== "check") continue;
+      if (SAVED_KINDS.includes(kind) && (sec.__bilaDirty.has(entry.key) || input === document.activeElement)) continue;
       switch (kind) {
         case "toggle":
           if (input) input.checked = value !== false;
@@ -1543,6 +1569,9 @@ const state = {
   skipBtnUuid: "",
   markerSig: "",
   requestId: 0,
+  requesting: false,
+  attempts: 0,
+  retryAt: 0,
 };
 
 const cache = new Map();
@@ -1658,7 +1687,9 @@ function requestSegments() {
   const requestId = ++state.requestId;
   const bvid = state.bvid;
   const server = state.server;
-  hashPrefix(bvid).then((prefix) => {
+  state.requesting = true;
+  state.attempts++;
+  return hashPrefix(bvid).then((prefix) => {
     if (!prefix) throw new Error("hash unavailable");
     return fetchWithTimeout(server + "/api/skipSegments/" + prefix, REQUEST_TIMEOUT, (res) => {
       if (!res.ok) throw new Error("http " + res.status);
@@ -1674,7 +1705,11 @@ function requestSegments() {
     state.loaded = true;
     applyFiltered();
     updateMarkers();
-  }).catch(() => {});
+  }).catch(() => {
+    if (requestId === state.requestId) state.retryAt = Date.now() + 2000 * 2 ** (state.attempts - 1);
+  }).finally(() => {
+    if (requestId === state.requestId) state.requesting = false;
+  });
 }
 
 /* ------------------------------------------------------------------ 静音 */
@@ -1837,6 +1872,7 @@ function onTimeUpdate() {
       if (item.actionType === "full" || item.actionType === "poi") continue;
       // 回到片段之前才允许再次自动跳；撤销跳回的是片段起点，不会触发
       if (time < item.segment[0] - 0.3) state.handled.delete(item.UUID);
+      if (cfg.sbCategories.indexOf(item.category) === -1) continue;
       if (time >= item.segment[0] && time < item.segment[1]) {
         segment = item;
         break;
@@ -1846,10 +1882,6 @@ function onTimeUpdate() {
       restoreMute();
     }
     if (!segment) {
-      removeSkipButton();
-      return;
-    }
-    if (cfg.sbCategories.indexOf(segment.category) === -1) {
       removeSkipButton();
       return;
     }
@@ -1911,6 +1943,9 @@ function teardown() {
   state.server = "";
   state.raw = null;
   state.loaded = false;
+  state.requesting = false;
+  state.attempts = 0;
+  state.retryAt = 0;
   state.segments = [];
   state.handled.clear();
   state.noticed.clear();
@@ -1918,6 +1953,10 @@ function teardown() {
 }
 
 function changeVideo(bvid, cid) {
+  state.requestId++;
+  state.requesting = false;
+  state.attempts = 0;
+  state.retryAt = 0;
   state.key = bvid + "|" + cid;
   state.bvid = bvid;
   state.cid = cid;
@@ -1956,17 +1995,20 @@ function sync() {
     if (!ids.bvid) return;
     const key = ids.bvid + "|" + ids.cid;
     if (key !== state.key) changeVideo(ids.bvid, ids.cid);
+    else if (!state.loaded && !state.requesting && state.attempts < 3 && Date.now() >= state.retryAt) requestSegments();
     bindVideo();
     updateMarkers();
   } catch (e) {}
 }
 
-function onSettingsChange() {
+function onSettingsChange(channel) {
+  if (channel === "bilitweak/sbServersChange") serverInfo = null;
   if (!cfg.sponsorBlock) {
     teardown();
     return;
   }
   sync();
+  onTimeUpdate();
 }
 
 function install() {
@@ -2014,6 +2056,7 @@ async function probeServers() {
 }
 
 module.exports = { install, onSettingsChange, probeServers, sbServers, sbServerInfo, currentServer };
+
     },
     // ---- module: styles
     "styles": function (module, exports, require) {

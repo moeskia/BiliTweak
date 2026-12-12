@@ -5,7 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 const { ROOT, log } = require("./log");
-const { cfg } = require("./settings");
+const { cfg, broadcast } = require("./settings");
 const { SB_SERVERS, normalizeSbServer } = require("../shared/settings-schema");
 
 // 主源失败时用备源（国内镜像）；name 供设置面板显示
@@ -15,6 +15,7 @@ const SOURCES = [
 ];
 const CACHE_FILE = path.join(ROOT, "sb-servers.json");
 const REGIONS = { "CN-GZ": "广州", HK: "香港", TW: "台湾" };
+const MAX_SERVER_LIST_BYTES = 256 * 1024;
 
 let list = SB_SERVERS;
 let source = "内置列表";
@@ -46,7 +47,17 @@ function fetchText(net, url) {
         return reject(new Error("http " + res.statusCode));
       }
       const chunks = [];
-      res.on("data", (chunk) => chunks.push(chunk));
+      let size = 0;
+      res.on("data", (chunk) => {
+        size += chunk.length;
+        if (size > MAX_SERVER_LIST_BYTES) {
+          clearTimeout(timer);
+          req.abort();
+          reject(new Error("body too large"));
+          return;
+        }
+        chunks.push(chunk);
+      });
       res.on("end", () => { clearTimeout(timer); resolve(Buffer.concat(chunks).toString("utf8")); });
       res.on("error", (e) => { clearTimeout(timer); reject(e); });
     });
@@ -68,6 +79,7 @@ async function refresh(net) {
         fs.mkdirSync(ROOT, { recursive: true });
         fs.writeFileSync(CACHE_FILE, text);
       } catch (e) {}
+      broadcast("bilitweak/sbServersChange", info());
       log("sb servers updated:", list.length, "from", item.url);
       return;
     } catch (e) {

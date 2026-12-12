@@ -120,12 +120,20 @@ function main() {
 
   const tmp = out + ".tmp";
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  const fd = fs.openSync(tmp, "w");
-  fs.writeSync(fd, head, 0, head.length, 0);
-  for (const c of chunks) fs.writeSync(fd, c.data, 0, c.data.length, 16 + paddedLen + c.offset);
-  fs.fsyncSync(fd);
-  fs.closeSync(fd);
-  fs.renameSync(tmp, out);
+  let fd;
+  try {
+    fd = fs.openSync(tmp, "w");
+    fs.writeSync(fd, head, 0, head.length, 0);
+    for (const c of chunks) fs.writeSync(fd, c.data, 0, c.data.length, 16 + paddedLen + c.offset);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = undefined;
+    fs.renameSync(tmp, out);
+  } catch (e) {
+    if (fd !== undefined) { try { fs.closeSync(fd); } catch (e2) {} }
+    try { fs.unlinkSync(tmp); } catch (e2) {}
+    throw e;
+  }
 
   const stamp = {
     source: path.resolve(src),

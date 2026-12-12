@@ -6,8 +6,7 @@ const { cfg, state } = require("./config");
 
 const AD_GOTO = /^(ad|ad_|ad-|banner|banner_)/i;
 const AD_TYPE = /^(ad|banner)(_|$)|_(ad|banner)(_|$)/i;
-const HIT_HINT = /"business_info"|"business_card"|"is_ad"\s*:\s*true|"goto"\s*:\s*"ad/;
-const REPLY_HIT = /"cm_info"|"cm"\s*:|mall\.bilibili|gaoneng|goods_item_id/;
+const HIT_HINT = /"(?:goto|card_goto|card_type|is_ad|business_info|business_mark|business_card)"\s*:/;
 
 function isAdItem(x) {
   if (!x || typeof x !== "object") return false;
@@ -69,7 +68,10 @@ function matchKeyword(text, matchers) {
     if (typeof m === "string") {
       if (lower.indexOf(m) !== -1) return true;
     } else if (m && typeof m.test === "function") {
-      try { if (m.test(text)) return true; } catch (e) {}
+      try {
+        m.lastIndex = 0;
+        if (m.test(text)) return true;
+      } catch (e) {}
     }
   }
   return false;
@@ -136,4 +138,4 @@ function scrubFeed(j, blockOk) {
   return changed;
 }
 
-module.exports = { HIT_HINT, REPLY_HIT, hasBlockRules, scrubFeed };
+module.exports = { HIT_HINT, hasBlockRules, scrubFeed };

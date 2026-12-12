@@ -9,6 +9,9 @@ const { info } = require("./sb-servers");
 
 let electron;
 
+// Hard cap on the anonymous-danmu getDanmuInfo JSON we relay to the renderer.
+const MAX_ANON_DANMU_BYTES = 256 * 1024;
+
 const UPDATE_BLOCK = new Set([
   "update/checkForUpdate",
   "update/updatePatchNow",
@@ -25,18 +28,25 @@ function interceptCall(channel, args) {
     return { value: !url.startsWith(prefix) ? null : electron.session.defaultSession.cookies.get({ name: "buvid3" }).then((cookies) => new Promise((resolve) => {
       const cookie = cookies.find((c) => /\.bilibili\.com$/.test(c.domain));
       if (!cookie) return resolve(null);
+      let settled = false;
+      const finish = (val) => { if (!settled) { settled = true; resolve(val); } };
       const req = require("https").get(url, { headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/106.0.0.0 Safari/537.36",
         Referer: "https://live.bilibili.com/",
         Cookie: "buvid3=" + cookie.value,
       } }, (res) => {
-        let text = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk) => { text += chunk; });
-        res.on("end", () => { try { resolve(JSON.parse(text)); } catch (e) { resolve(null); } });
+        const chunks = [];
+        let size = 0;
+        res.on("data", (chunk) => {
+          size += chunk.length;
+          if (size > MAX_ANON_DANMU_BYTES) { req.destroy(); finish(null); return; }
+          chunks.push(chunk);
+        });
+        res.on("end", () => { try { finish(JSON.parse(Buffer.concat(chunks).toString("utf8"))); } catch (e) { finish(null); } });
+        res.on("error", () => finish(null));
       });
-      req.setTimeout(8000, () => { req.destroy(); resolve(null); });
-      req.on("error", () => resolve(null));
+      req.setTimeout(8000, () => { req.destroy(); finish(null); });
+      req.on("error", () => finish(null));
     })).catch(() => null) };
   }
   if (cfg.disableUpdate && UPDATE_BLOCK.has(channel)) {
@@ -49,20 +59,31 @@ function interceptCall(channel, args) {
   }
   if (channel === "store/getData" && args[0] === "bilitweak.settings") return { value: publicCfg() };
   if (channel === "store/getData" && args[0] === "bilitweak.sbServers") return { value: info() };
-  if (channel === "store/setData" && args[0] === "bilitweak.settings") return { value: applySettingsPayload(args[1]) };
+  if (channel === "store/setData" && args[0] === "bilitweak.settings") {
+    if (!applySettingsPayload(args[1])) throw new Error("settings persistence failed");
+    return { value: true };
+  }
   if (channel === "config/getSystemFont" && cfg.systemFont) return { value: cfg.systemFont };
   if (channel === "config/setSystemFont") {
     const font = args[0];
     if (isSysFont(font)) {
+      const previous = cfg.systemFont;
       cfg.systemFont = font;
-      saveCfg();
+      if (!saveCfg()) {
+        cfg.systemFont = previous;
+        throw new Error("settings persistence failed");
+      }
       broadcast("config/systemFontChange", {});
       log("virtual font selected:", font.name);
       return { value: true };
     }
     if (cfg.systemFont) {
+      const previous = cfg.systemFont;
       cfg.systemFont = null;
-      saveCfg();
+      if (!saveCfg()) {
+        cfg.systemFont = previous;
+        throw new Error("settings persistence failed");
+      }
     }
   }
   return null;
@@ -111,22 +132,32 @@ function runCaptured(listener, event, args, transform) {
 function wrapSyncHandler(channel, listener) {
   const quit = require("./quit");
   return function (event, ...args) {
+    let hit;
     try {
       quit.record(channel);
-      const hit = interceptCall(channel, args);
-      if (hit) {
-        if (channel === "store/getData" && typeof args[0] === "string" && args[0].startsWith("bilitweak.anonDanmu:")) {
-          event.returnValue = null;
-          return;
-        }
-        event.returnValue = hit.value;
+      hit = interceptCall(channel, args);
+    } catch (e) {
+      // A failed interception must still answer the sendSync caller and must not
+      // fall through to the original listener.
+      log("ipc intercept failed:", channel, e && e.message);
+      event.returnValue = false;
+      return;
+    }
+    if (hit) {
+      if (channel === "store/getData" && typeof args[0] === "string" && args[0].startsWith("bilitweak.anonDanmu:")) {
+        event.returnValue = null;
         return;
       }
+      event.returnValue = hit.value;
+      return;
+    }
+    try {
       const transform = resultTransform(channel);
       if (transform) runCaptured(listener, event, args, transform);
       else listener.apply(this, [event].concat(args));
     } catch (e) {
       log("ipc sync handler error:", channel, e && e.message);
+      event.returnValue = false;
     }
   };
 }

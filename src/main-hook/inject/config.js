@@ -62,10 +62,13 @@ function listenCfg() {
   try {
     const b = bridge();
     if (!b || typeof b.addListener !== "function") return false;
-    b.addListener("bilitweak/settingsChange", () => {
-      readCfg();
-      for (const fn of changeListeners) fn();
-    });
+    for (const channel of ["bilitweak/settingsChange", "config/systemFontChange", "bilitweak/sbServersChange"]) {
+      b.addListener(channel, () => {
+        if (channel === "bilitweak/settingsChange") readCfg();
+        if (channel === "config/systemFontChange") state.expectedFontData = null;
+        for (const fn of changeListeners) fn(channel);
+      });
+    }
     return true;
   } catch (e) { return false; }
 }

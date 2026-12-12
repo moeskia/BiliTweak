@@ -3,8 +3,8 @@
 // ---------------------------------------------------------------- API rewriting
 
 const { cfg, state, readCfg } = require("./config");
-const { HIT_HINT, REPLY_HIT, hasBlockRules, scrubFeed } = require("./feed");
-const { scrubComments } = require("./comments");
+const { HIT_HINT, hasBlockRules, scrubFeed } = require("./feed");
+const { REPLY_HIT, scrubComments } = require("./comments");
 
 function isFeedUrl(u) {
   if (typeof u !== "string") return false;
@@ -80,10 +80,10 @@ function isApiUrl(u) {
   );
 }
 
-// text enables the cheap regex prefilters; already-parsed XHR responses pass null and skip them.
+// Escaped JSON keys/URLs may hide markers; parse those and already-parsed XHR objects unconditionally.
 function scrubJson(j, url, text) {
   if (!state.cfgLoaded) readCfg();
-  const hit = (re) => text === null || re.test(text);
+  const hit = (re) => text === null || text.includes("\\") || re.test(text);
   const feed = isFeedUrl(url);
   let changed = false;
   if (((cfg.filterFeedAds || cfg.filterPromotedVideos) && hit(HIT_HINT) ||

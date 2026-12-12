@@ -146,8 +146,10 @@ function applyConfiguredFont(force) {
       const cur = b.callNativeSync("config/getSystemFont");
       state.expectedFontData = cur && typeof cur.dataFont === "string" ? cur.dataFont : "";
     }
-    if (state.expectedFontData && state.expectedFontData.indexOf("sysfont_") === 0 &&
-        document.documentElement.getAttribute("data-font") !== state.expectedFontData) {
+    const current = document.documentElement.getAttribute("data-font") || "";
+    if (state.expectedFontData !== null &&
+        (state.expectedFontData.indexOf("sysfont_") === 0 || current.indexOf("sysfont_") === 0) &&
+        current !== state.expectedFontData) {
       document.documentElement.setAttribute("data-font", state.expectedFontData);
     }
   } catch (e) {}

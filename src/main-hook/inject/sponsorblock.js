@@ -30,6 +30,9 @@ const state = {
   skipBtnUuid: "",
   markerSig: "",
   requestId: 0,
+  requesting: false,
+  attempts: 0,
+  retryAt: 0,
 };
 
 const cache = new Map();
@@ -145,7 +148,9 @@ function requestSegments() {
   const requestId = ++state.requestId;
   const bvid = state.bvid;
   const server = state.server;
-  hashPrefix(bvid).then((prefix) => {
+  state.requesting = true;
+  state.attempts++;
+  return hashPrefix(bvid).then((prefix) => {
     if (!prefix) throw new Error("hash unavailable");
     return fetchWithTimeout(server + "/api/skipSegments/" + prefix, REQUEST_TIMEOUT, (res) => {
       if (!res.ok) throw new Error("http " + res.status);
@@ -161,7 +166,11 @@ function requestSegments() {
     state.loaded = true;
     applyFiltered();
     updateMarkers();
-  }).catch(() => {});
+  }).catch(() => {
+    if (requestId === state.requestId) state.retryAt = Date.now() + 2000 * 2 ** (state.attempts - 1);
+  }).finally(() => {
+    if (requestId === state.requestId) state.requesting = false;
+  });
 }
 
 /* ------------------------------------------------------------------ 静音 */
@@ -324,6 +333,7 @@ function onTimeUpdate() {
       if (item.actionType === "full" || item.actionType === "poi") continue;
       // 回到片段之前才允许再次自动跳；撤销跳回的是片段起点，不会触发
       if (time < item.segment[0] - 0.3) state.handled.delete(item.UUID);
+      if (cfg.sbCategories.indexOf(item.category) === -1) continue;
       if (time >= item.segment[0] && time < item.segment[1]) {
         segment = item;
         break;
@@ -333,10 +343,6 @@ function onTimeUpdate() {
       restoreMute();
     }
     if (!segment) {
-      removeSkipButton();
-      return;
-    }
-    if (cfg.sbCategories.indexOf(segment.category) === -1) {
       removeSkipButton();
       return;
     }
@@ -398,6 +404,9 @@ function teardown() {
   state.server = "";
   state.raw = null;
   state.loaded = false;
+  state.requesting = false;
+  state.attempts = 0;
+  state.retryAt = 0;
   state.segments = [];
   state.handled.clear();
   state.noticed.clear();
@@ -405,6 +414,10 @@ function teardown() {
 }
 
 function changeVideo(bvid, cid) {
+  state.requestId++;
+  state.requesting = false;
+  state.attempts = 0;
+  state.retryAt = 0;
   state.key = bvid + "|" + cid;
   state.bvid = bvid;
   state.cid = cid;
@@ -443,17 +456,20 @@ function sync() {
     if (!ids.bvid) return;
     const key = ids.bvid + "|" + ids.cid;
     if (key !== state.key) changeVideo(ids.bvid, ids.cid);
+    else if (!state.loaded && !state.requesting && state.attempts < 3 && Date.now() >= state.retryAt) requestSegments();
     bindVideo();
     updateMarkers();
   } catch (e) {}
 }
 
-function onSettingsChange() {
+function onSettingsChange(channel) {
+  if (channel === "bilitweak/sbServersChange") serverInfo = null;
   if (!cfg.sponsorBlock) {
     teardown();
     return;
   }
   sync();
+  onTimeUpdate();
 }
 
 function install() {

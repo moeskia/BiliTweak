@@ -29,13 +29,28 @@ function status(sec, group, text) {
 }
 
 async function persist(sec, group, patch) {
+  const submitted = SETTINGS.filter((entry) => Object.hasOwn(patch, entry.key) && SAVED_KINDS.includes(kindOf(entry)))
+    .map((entry) => {
+      const input = sec.querySelector('[data-bila="' + entry.ui.el + '"]');
+      const dirty = sec.__bilaDirty.has(entry.key);
+      sec.__bilaDirty.add(entry.key);
+      return { entry, input, value: input.value, dirty };
+    });
   try {
-    await bridge().callNative("store/setData", "bilitweak.settings", patch);
+    const result = await bridge().callNative("store/setData", "bilitweak.settings", patch);
+    if (result !== true) throw new Error("settings rejected");
     readCfg();
+    for (const item of submitted) {
+      if (item.input.value === item.value) sec.__bilaDirty.delete(item.entry.key);
+    }
+    syncEnhanceSection(sec);
     applyStyles();
     status(sec, group, "已保存");
     return true;
   } catch (e) {
+    for (const item of submitted) {
+      if (!item.dirty) sec.__bilaDirty.delete(item.entry.key);
+    }
     status(sec, group, "保存失败");
     return false;
   }
@@ -83,22 +98,27 @@ function openDropdown(pop, scrollActive) {
 // texts, the active option and the label.
 function dropdown(trigger, pop, values, { text, current, pick, label }) {
   const isInput = trigger.tagName === "INPUT";
-  pop.innerHTML = "";
-  for (const value of values) {
-    const opt = document.createElement("div");
-    opt.className = "dropdown_select--option cs_pointer";
-    opt.__bilaValue = value;
-    const title = document.createElement("div");
-    title.className = "dropdown_select--option-title";
-    opt.appendChild(title);
-    opt.addEventListener("click", (event) => {
-      event.stopPropagation();
-      closeDropdown(pop);
-      pick(value);
-    });
-    pop.appendChild(opt);
-  }
+  let rendered = null;
   const render = () => {
+    const options = typeof values === "function" ? values() : values;
+    if (!rendered || rendered.length !== options.length || options.some((value, index) => value !== rendered[index])) {
+      rendered = options.slice();
+      pop.innerHTML = "";
+      for (const value of options) {
+        const opt = document.createElement("div");
+        opt.className = "dropdown_select--option cs_pointer";
+        opt.__bilaValue = value;
+        const title = document.createElement("div");
+        title.className = "dropdown_select--option-title";
+        opt.appendChild(title);
+        opt.addEventListener("click", (event) => {
+          event.stopPropagation();
+          closeDropdown(pop);
+          pick(value);
+        });
+        pop.appendChild(opt);
+      }
+    }
     const cur = current();
     for (const opt of pop.children) {
       opt.firstChild.textContent = text(opt.__bilaValue);
@@ -129,7 +149,6 @@ function dropdown(trigger, pop, values, { text, current, pick, label }) {
 // The font is not part of bilitweak.settings: it lives behind config/getSystemFont, so the
 // panel re-reads it on build, on config/systemFontChange and on every settings sync.
 const FONT = SETTINGS.find((entry) => kindOf(entry) === "font");
-let fontListening = false;
 
 function refreshFont(sec) {
   const render = sec.__bilaRender[FONT.ui.el];
@@ -161,14 +180,6 @@ function populateFonts(sec) {
       pick: (id) => selectFont(sec, byId.get(id)),
     });
   refreshFont(sec);
-  // registered once per page; the handler finds whichever panel is current
-  if (!fontListening && typeof b.addListener === "function") {
-    fontListening = true;
-    b.addListener("config/systemFontChange", () => {
-      const current = document.querySelector(".bila-enhance");
-      if (current) refreshFont(current);
-    });
-  }
 }
 
 async function selectFont(sec, font) {
@@ -176,7 +187,8 @@ async function selectFont(sec, font) {
   if (!b) return;
   status(sec, FONT.group, "正在切换…");
   try {
-    await b.callNative("config/setSystemFont", font);
+    const result = await b.callNative("config/setSystemFont", font);
+    if (result === false) throw new Error("font rejected");
     sec.__bilaFontId = font.id;
     sec.__bilaFontName = font.name || font.id;
     state.expectedFontData = font.dataFont || "";
@@ -237,7 +249,7 @@ function renderSbSource(sec) {
 function bindServer(sec, entry) {
   const el = entry.ui.el;
   const render = sec.__bilaRender[el] = dropdown(sec.querySelector('[data-bila="' + el + '-btn"]'),
-    sec.querySelector('[data-bila="' + el + '-pop"]'), sbServers().map((server) => server.url), {
+    sec.querySelector('[data-bila="' + el + '-pop"]'), () => sbServers().map((server) => server.url), {
       text: (url) => sbServerText(sec, url),
       current: () => currentServer().url,
       label: () => sbServerText(sec, currentServer().url),
@@ -382,10 +394,16 @@ function buildEnhanceSection() {
   const sec = document.createElement("div");
   sec.className = "settings_content--item bila-enhance";
   sec.__bilaRender = {};
+  sec.__bilaDirty = new Set();
   sec.innerHTML = `<h4 class="b_text mt_0">增强设置</h4>${GROUPS.map(groupHtml).join("")}`;
   const resize = () => sec.classList.toggle("bila-narrow", sec.clientWidth < 640);
   if (typeof ResizeObserver === "function") new ResizeObserver(resize).observe(sec);
   resize();
+
+  sec.addEventListener("input", (event) => {
+    const entry = SETTINGS.find((item) => item.ui && item.ui.el === event.target.dataset.bila && SAVED_KINDS.includes(kindOf(item)));
+    if (entry) sec.__bilaDirty.add(entry.key);
+  });
 
   // Client stylesheet draws checked state via label class, not input:checked
   sec.addEventListener("change", async (event) => {
@@ -446,7 +464,7 @@ function syncEnhanceSection(sec) {
       const value = cfg[entry.key];
       const input = kind === "toggle" ? sec.querySelector('[data-bila-toggle="' + entry.key + '"]')
         : ui.el ? sec.querySelector('[data-bila="' + ui.el + '"]') : null;
-      if (input && input === document.activeElement && kind !== "toggle" && kind !== "check") continue;
+      if (SAVED_KINDS.includes(kind) && (sec.__bilaDirty.has(entry.key) || input === document.activeElement)) continue;
       switch (kind) {
         case "toggle":
           if (input) input.checked = value !== false;

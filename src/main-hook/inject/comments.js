@@ -2,6 +2,7 @@
 
 // Feature 3: hideCommentAds — strip goods/commercial jump_url entries from reply JSON
 const GOODS_RE = /mall\.bilibili\.com|gaoneng|cm\.bilibili\.com|taobao\.com|tb\.cn|jd\.com|pinduoduo/i;
+const REPLY_HIT = new RegExp('"(?:cm|cm_info|goods_item_id|goods_show_type)"\\s*:|' + GOODS_RE.source, "i");
 
 function isGoodsJumpUrl(v) {
   if (!v || typeof v !== "object") return false;
@@ -62,4 +63,4 @@ function scrubComments(j) {
   return changed;
 }
 
-module.exports = { scrubComments };
+module.exports = { REPLY_HIT, scrubComments };
