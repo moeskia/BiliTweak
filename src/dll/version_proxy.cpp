@@ -170,41 +170,59 @@ static bool IsAppAsarPath(LPCWSTR name) {
 
 static void RefreshRedirectState() {
     if (!g_appAsar[0] || !g_trueCreateFileW) return;
+
+    const wchar_t *fail = nullptr;
+    bool definite = false;
     WIN32_FILE_ATTRIBUTE_DATA fad;
     if (!GetFileAttributesExW(g_appAsar, GetFileExInfoStandard, &fad)) {
-        if (InterlockedExchange(&g_loggedState, 1) == 0) Log(L"app.asar not found");
-        return;
-    }
-    unsigned long long size = ((unsigned long long)fad.nFileSizeHigh << 32) | fad.nFileSizeLow;
-    unsigned long long ftime = ((unsigned long long)fad.ftLastWriteTime.dwHighDateTime << 32) |
-                               fad.ftLastWriteTime.dwLowDateTime;
+        fail = L"app.asar not found";
+        definite = true;
+    } else {
+        unsigned long long size = ((unsigned long long)fad.nFileSizeHigh << 32) | fad.nFileSizeLow;
+        unsigned long long ftime = ((unsigned long long)fad.ftLastWriteTime.dwHighDateTime << 32) |
+                                   fad.ftLastWriteTime.dwLowDateTime;
 
-    HANDLE h = g_trueCreateFileW(g_stampPath, GENERIC_READ, FILE_SHARE_READ, nullptr,
-                                 OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) {
-        if (InterlockedExchange(&g_loggedState, 1) == 0) Log(L"stamp.bin missing");
-        return;
-    }
-    unsigned char buf[16] = {0};
-    DWORD read = 0;
-    BOOL ok = ReadFile(h, buf, 16, &read, nullptr);
-    CloseHandle(h);
-    if (!ok || read != 16) return;
-
-    unsigned long long ssize = 0, sftime = 0;
-    memcpy(&ssize, buf, 8);
-    memcpy(&sftime, buf + 8, 8);
-    if (ssize != size || sftime != ftime) {
-        if (InterlockedExchange(&g_loggedState, 1) == 0) {
-            wchar_t line[1200];
-            swprintf(line, 1200, L"stamp mismatch file=(%llu,%llu) stamp=(%llu,%llu) path=%ls",
-                     size, ftime, ssize, sftime, g_appAsar);
-            Log(line);
+        HANDLE h = g_trueCreateFileW(g_stampPath, GENERIC_READ,
+                                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h == INVALID_HANDLE_VALUE) {
+            fail = L"stamp.bin missing";
+        } else {
+            unsigned char buf[16] = {0};
+            DWORD read = 0;
+            BOOL ok = ReadFile(h, buf, 16, &read, nullptr);
+            CloseHandle(h);
+            if (!ok || read != 16) {
+                fail = L"stamp.bin unreadable";
+            } else {
+                unsigned long long ssize = 0, sftime = 0;
+                memcpy(&ssize, buf, 8);
+                memcpy(&sftime, buf + 8, 8);
+                if (ssize != size || sftime != ftime) {
+                    if (InterlockedExchange(&g_loggedState, 1) == 0) {
+                        wchar_t line[1200];
+                        swprintf(line, 1200, L"stamp mismatch file=(%llu,%llu) stamp=(%llu,%llu) path=%ls",
+                                 size, ftime, ssize, sftime, g_appAsar);
+                        Log(line);
+                    }
+                    fail = L"stamp mismatch";
+                    definite = true;
+                } else if (GetFileAttributesW(g_patchAsar) == INVALID_FILE_ATTRIBUTES) {
+                    fail = L"app.patch.asar missing";
+                }
+            }
         }
-        return;
     }
-    if (GetFileAttributesW(g_patchAsar) == INVALID_FILE_ATTRIBUTES) {
-        if (InterlockedExchange(&g_loggedState, 1) == 0) Log(L"app.patch.asar missing");
+
+    if (fail) {
+        // Preserve armed state on transient failures to avoid mixing patched and stock code.
+        if (definite && InterlockedExchange(&g_redirect, 0) != 0) {
+            wchar_t line[1200];
+            swprintf(line, 1200, L"redirect disarmed: %ls", fail);
+            Log(line);
+        } else if (InterlockedExchange(&g_loggedState, 1) == 0) {
+            Log(fail);
+        }
         return;
     }
 

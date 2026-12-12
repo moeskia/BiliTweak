@@ -22,6 +22,8 @@ if (-not $Gpp) {
   elseif (Test-Path "D:\DevTools\msys64\mingw64\bin\g++.exe") { $Gpp = "D:\DevTools\msys64\mingw64\bin\g++.exe" }
 }
 if (-not $Gpp -or -not (Test-Path $Gpp)) { throw "g++ (x86_64) not found; pass -Gpp <path>" }
+$target = & $Gpp -dumpmachine
+if ($LASTEXITCODE -ne 0 -or $target -notmatch '^x86_64-') { throw "g++ must target x86_64, got: $target" }
 
 Write-Host "[build] compiling version.dll with $Gpp"
 & $Gpp -O2 -shared -static-libgcc -static-libstdc++ `
