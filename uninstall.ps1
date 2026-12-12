@@ -43,25 +43,59 @@ function Test-BiliDll([string]$Path) {
   } catch { return $false }
 }
 
+function Get-RestoreDecision([bool]$DllExists, [bool]$DllIsOurs, [bool]$BakExists) {
+  if ($DllExists -and -not $DllIsOurs) { if ($BakExists) { return 'foreign-keep-bak' } else { return 'foreign' } }
+  if ($DllExists) { if ($BakExists) { return 'remove-restore' } else { return 'remove' } }
+  if ($BakExists) { return 'restore' }
+  return 'none'
+}
+
+function Test-TreeHasReparsePoint([string]$Path) {
+  $stack = [System.Collections.Generic.Stack[string]]::new()
+  $stack.Push($Path)
+  while ($stack.Count -gt 0) {
+    $di = [System.IO.DirectoryInfo]::new($stack.Pop())
+    if ($di.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return $true }
+    foreach ($child in $di.EnumerateFileSystemInfos()) {
+      if ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return $true }
+      if ($child -is [System.IO.DirectoryInfo]) { $stack.Push($child.FullName) }
+    }
+  }
+  return $false
+}
+
+function Remove-BiliTweakDataDir([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path)) { return }
+  $full = [IO.Path]::GetFullPath($Path)
+  if (Test-TreeHasReparsePoint $full) {
+    throw "refusing to recursively delete '$full' because it contains a reparse point/junction"
+  }
+  Remove-Item -LiteralPath $full -Recurse -Force
+  Write-Host "[uninstall] removed $full"
+}
+
 $dll = Join-Path $InstallDir "version.dll"
 $bak = "$dll.bak"
-$restore = $false
-if (Test-Path $bak) {
-  if (Test-BiliDll $bak) {
-    Remove-Item $bak -Force
-    Write-Host "[uninstall] discarded stale backup created from this mod"
-  } else {
-    $restore = $true
-  }
+
+$bakExists = Test-Path -LiteralPath $bak
+if ($bakExists -and (Test-BiliDll $bak)) {
+  Remove-Item -LiteralPath $bak -Force
+  Write-Host "[uninstall] discarded stale backup created from this mod"
+  $bakExists = $false
 }
-if (Test-Path $dll) { Remove-Item $dll -Force; Write-Host "[uninstall] removed $dll" }
-if ($restore) { Move-Item $bak $dll -Force; Write-Host "[uninstall] restored version.dll.bak" }
+$dllExists = Test-Path -LiteralPath $dll
+$dllIsOurs = $dllExists -and (Test-BiliDll $dll)
+$decision = Get-RestoreDecision -DllExists $dllExists -DllIsOurs $dllIsOurs -BakExists $bakExists
+switch ($decision) {
+  'foreign-keep-bak' { Write-Host "[uninstall] install-dir version.dll is not BiliTweak; leaving it untouched; preserved backup kept at $bak" }
+  'foreign' { Write-Host "[uninstall] install-dir version.dll is not BiliTweak; leaving it untouched" }
+  'remove-restore' { Remove-Item -LiteralPath $dll -Force; Write-Host "[uninstall] removed $dll"; Move-Item -LiteralPath $bak -Destination $dll -Force; Write-Host "[uninstall] restored version.dll.bak" }
+  'remove' { Remove-Item -LiteralPath $dll -Force; Write-Host "[uninstall] removed $dll" }
+  'restore' { Move-Item -LiteralPath $bak -Destination $dll -Force; Write-Host "[uninstall] restored version.dll.bak" }
+}
 
 foreach ($dir in @($DataDir, (Join-Path $env:LOCALAPPDATA "BiliEnhance"))) {
-  if (Test-Path $dir) {
-    Remove-Item $dir -Recurse -Force
-    Write-Host "[uninstall] removed $dir"
-  }
+  Remove-BiliTweakDataDir $dir
 }
 Write-Host "[uninstall] done; the client now uses its original app.asar"
 pause

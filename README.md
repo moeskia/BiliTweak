@@ -8,7 +8,7 @@
 
 - 哔哩哔哩 PC 客户端 v1.21.0（x64）
 - PowerShell 5.1 或更高版本（Windows 自带的 `powershell` 或 PowerShell 7 的 `pwsh`）
-- Node.js（安装时用它按本机客户端生成补丁；未安装时使用仓库自带的预构建补丁，仅适用于相同版本的客户端）
+- Node.js（安装时用它按本机客户端生成补丁；未安装时仅在原始 asar 指纹与预构建补丁匹配时允许安装，不匹配需安装 Node.js 后重试）
 
 ## 安装
 
@@ -33,6 +33,8 @@ powershell -File install.ps1    # 会自动请求管理员权限并关闭客户�
 ```powershell
 powershell -File uninstall.ps1
 ```
+
+卸载保留其他工具的 `version.dll`；重复卸载不会删除已恢复的第三方 DLL。若安装时发现当前第三方 DLL 与已有 `.bak` 内容不同，会停止安装并保留两者。
 
 ## 出问题时
 

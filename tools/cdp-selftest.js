@@ -7,6 +7,7 @@
  */
 "use strict";
 const assert = require("node:assert/strict");
+const { AsyncLocalStorage } = require("node:async_hooks");
 const fs = require("node:fs");
 const path = require("node:path");
 const { connect, evaluate } = require("./cdp");
@@ -14,19 +15,45 @@ const { connect, evaluate } = require("./cdp");
 const args = process.argv.slice(2);
 const only = args[0] === "--only" ? args[1] || "" : "";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const CHECK_TIMEOUT_MS = 15000;
+const CHECK_SETTLE_MS = 2000;
+const CHECK_DRAIN_MS = 10000;
+const checkContext = new AsyncLocalStorage();
 const results = [];
 let main;
 let originalSettings;
 let originalHash;
 const settingsFile = path.join(process.env.LOCALAPPDATA || "", "BiliTweak", "settings.json");
 let originalSnapshot;
+let restoreSafe = true;
+
+class AbortRun extends Error {
+  constructor(name) {
+    super(`aborted after timeout in ${name}`);
+    this.name = "AbortRun";
+  }
+}
 
 function concise(value) {
   return JSON.stringify(value);
 }
 
+function activeCheck() {
+  return checkContext.getStore();
+}
+
+function assertCheckActive() {
+  const scope = activeCheck();
+  if (scope && scope.cancelled) throw new Error("check cancelled");
+}
+
 async function ev(expression, target = main) {
-  return (await evaluate(target.send, expression)).value;
+  assertCheckActive();
+  const scope = activeCheck();
+  if (scope && target) scope.targets.add(target);
+  const result = await evaluate(target.send, expression);
+  assertCheckActive();
+  return result.value;
 }
 
 async function waitFor(expression, ms = 5000, target = main) {
@@ -36,7 +63,10 @@ async function waitFor(expression, ms = 5000, target = main) {
     try {
       last = await ev(`(() => { const v = (${expression}); return { ok: !!v, value: v }; })()`, target);
       if (last.ok) return last.value;
-    } catch (error) { last = error; }
+    } catch (error) {
+      if (error.message === "check cancelled") throw error;
+      last = error;
+    }
     await sleep(100);
   }
   throw new Error(`timeout waiting for ${expression}${last instanceof Error ? ": " + last.message : ""}`);
@@ -44,23 +74,51 @@ async function waitFor(expression, ms = 5000, target = main) {
 
 const getData = () => ev(`biliBridgePc.callNative("store/getData", "bilitweak.settings")`);
 async function setData(patch) {
+  assertCheckActive();
   await ev(`biliBridgePc.callNative("store/setData", "bilitweak.settings", ${JSON.stringify(patch)})`);
   await sleep(180);
+  assertCheckActive();
 }
 async function navigate(hash) {
+  assertCheckActive();
   await ev(`(() => { location.hash = ${JSON.stringify(hash)}; return location.hash; })()`);
   await sleep(600);
+  assertCheckActive();
+}
+async function sendCDP(method, params) {
+  assertCheckActive();
+  const scope = activeCheck();
+  if (scope && main) scope.targets.add(main);
+  const result = await main.send(method, params);
+  assertCheckActive();
+  return result;
 }
 
 function selected(name) {
   return !only || name.includes(only);
 }
-async function check(name, fn) {
+async function runCheck(name, fn, options = {}) {
   if (!selected(name)) return;
+  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : CHECK_TIMEOUT_MS;
+  const settleMs = Number(options.settleMs) > 0 ? Number(options.settleMs) : CHECK_SETTLE_MS;
+  const drainMs = Number(options.drainMs) > 0 ? Number(options.drainMs) : CHECK_DRAIN_MS;
+  const scope = { cancelled: false, timedOut: false, targets: new Set() };
+  let timeoutTimer;
+  let task;
+  let taskSettled = false;
+  let abort = null;
   try {
+    task = checkContext.run(scope, () => Promise.resolve().then(fn));
+    task.then(() => { taskSettled = true; }, () => { taskSettled = true; });
     const value = await Promise.race([
-      Promise.resolve().then(fn),
-      sleep(15000).then(() => { throw new Error("check timeout"); }),
+      task,
+      new Promise((_, reject) => {
+        timeoutTimer = setTimeout(() => {
+          scope.timedOut = true;
+          scope.cancelled = true;
+          reject(new Error("check timeout"));
+        }, timeoutMs);
+      }),
     ]);
     if (value && value.skip) {
       results.push("skip");
@@ -75,8 +133,37 @@ async function check(name, fn) {
       ? `${error.message.split("\n")[0]} actual=${concise(error.actual)} expected=${concise(error.expected)}`
       : String(error.message || error);
     console.log(`FAIL ${name}: ${detail.split("\n")[0].slice(0, 500)}`);
+  } finally {
+    if (timeoutTimer) clearTimeout(timeoutTimer);
+    if (scope.timedOut && task) {
+      let drained = true;
+      let settleTimer;
+      try {
+        const drains = [...scope.targets]
+          .filter((target) => target && typeof target.drain === "function")
+          .map((target) => target.drain(drainMs));
+        await Promise.all(drains);
+      } catch (error) {
+        drained = false;
+        restoreSafe = false;
+      }
+      try {
+        await Promise.race([
+          task.catch(() => {}),
+          new Promise((resolve) => { settleTimer = setTimeout(resolve, settleMs); }),
+        ]);
+      } finally {
+        if (settleTimer) clearTimeout(settleTimer);
+      }
+      if (!drained || !taskSettled) {
+        abort = new AbortRun(name);
+        restoreSafe = false;
+      }
+    }
   }
+  if (abort) throw abort;
 }
+const check = (name, fn) => runCheck(name, fn);
 
 function sampleValue(key, value) {
   if (typeof value === "boolean") return !value;
@@ -96,7 +183,7 @@ function sampleValue(key, value) {
 
 async function reloadPanel() {
   await navigate("#/page/home/recommends");
-  await main.send("Page.reload");
+  await sendCDP("Page.reload");
   await sleep(1200);
   await navigate("#/page/settings");
   await waitFor(`document.querySelector(".bila-enhance")`, 10000);
@@ -104,7 +191,7 @@ async function reloadPanel() {
 
 async function copyInput(enabled) {
   await setData({ cleanShareLinks: enabled });
-  await main.send("Page.bringToFront");
+  await sendCDP("Page.bringToFront");
   await ev("window.focus()");
   await sleep(250);
   return ev(`(async () => {
@@ -377,7 +464,9 @@ async function run() {
   });
 
   await check("ipc.anonDanmu.guard", async () => {
-    const value = await ev(`biliBridgePc.callNative("store/getData", "bilitweak.anonDanmu:https://example.com/x")`);
+    // Use the synchronous bridge here: the async preload wrapper rejects a null
+    // result from this bad-URL guard before the test can inspect it.
+    const value = await ev(`biliBridgePc.callNativeSync("store/getData", "bilitweak.anonDanmu:https://example.com/x")`);
     assert.strictEqual(value, null);
   });
 
@@ -390,54 +479,100 @@ async function run() {
     } catch (error) { return { skip: "no player.html target" }; }
     finally { if (oldMatch === undefined) delete process.env.MATCH; else process.env.MATCH = oldMatch; }
     try {
-      const value = await ev(`(() => {
-        const anchor = document.querySelector(".app_video--detail-bvid");
-        if (!anchor) return null;
-        const el = anchor.querySelector(".bila-avid");
-        return { text: el && el.textContent, aid: new URLSearchParams(location.search).get("aid") };
-      })()`, player);
-      if (!value) return { skip: "player target has no .app_video--detail-bvid" };
-      if (!value.aid && !(await ev(`document.querySelector(".app_video--detail-bvid .bvid")?.textContent.trim()`, player))) {
+      await setData({ showAvId: true });
+      if (!(await ev(`!!document.querySelector(".app_video--detail-bvid")`, player))) {
+        return { skip: "player target has no .app_video--detail-bvid" };
+      }
+      const aid = await ev(`new URLSearchParams(location.search).get("aid")`, player);
+      if (!aid && !(await ev(`document.querySelector(".app_video--detail-bvid .bvid")?.textContent.trim()`, player))) {
         return { skip: "player target has no aid or BV id" };
       }
-      assert(value.text && /^av\d+$/.test(value.text), `unexpected AV text: ${concise(value.text)}`);
-      if (value.aid) assert.strictEqual(value.text, "av" + value.aid);
-    } finally { player.close(); }
+      const text = await waitFor(`document.querySelector(".app_video--detail-bvid .bila-avid")?.textContent`, 5000, player);
+      assert(text && /^av\d+$/.test(text), `unexpected AV text: ${concise(text)}`);
+      if (aid) assert.strictEqual(text, "av" + aid);
+    } finally {
+      try { await setData({ showAvId: originalSettings.showAvId }); }
+      finally { player.close(); }
+    }
   });
 }
 
-(async () => {
-  let restoreError;
-  try { await run(); }
-  catch (error) {
-    results.push("fail");
-    console.log(`FAIL setup: ${error.message}`);
-  } finally {
-    if (main && originalSettings) {
-      try {
-        const snapshot = { ...originalSettings };
-        Object.assign(snapshot, originalSnapshot);
-        await setData(snapshot);
-        await navigate("#/page/home/recommends");
-        const restored = await getData();
-        const actual = { ...restored };
-        const expected = { ...snapshot };
-        delete expected.systemFont; // publicCfg intentionally omits systemFont
-        delete actual.systemFont;
-        assert.deepStrictEqual(actual, expected, "settings restore differs");
-        assert.strictEqual(await ev("location.hash"), "#/page/home/recommends", "home hash not restored");
-        console.log("restored settings");
-      } catch (error) {
-        restoreError = error;
-        results.push("fail");
-        console.log(`FAIL restore: ${error.message}`);
-      }
-      main.close();
-    }
-    const pass = results.filter(x => x === "pass").length;
-    const fail = results.filter(x => x === "fail").length;
-    const skip = results.filter(x => x === "skip").length;
-    console.log(`${pass} passed, ${fail} failed, ${skip} skipped`);
-    process.exitCode = fail || restoreError ? 1 : 0;
+async function restoreState() {
+  if (main && typeof main.drain === "function") await main.drain(CHECK_DRAIN_MS);
+  const snapshot = { ...originalSettings };
+  Object.assign(snapshot, originalSnapshot);
+  await setData(snapshot);
+  const targetHash = originalHash == null ? "" : originalHash;
+  await navigate(targetHash);
+  const restored = await getData();
+  const actual = { ...restored };
+  const expected = { ...snapshot };
+  delete expected.systemFont; // publicCfg intentionally omits systemFont
+  delete actual.systemFont;
+  assert.deepStrictEqual(actual, expected, "settings restore differs");
+  assert.strictEqual(await ev("location.hash"), targetHash, "hash not restored");
+  console.log("restored settings");
+}
+
+function setTestState(state) {
+  main = state.main;
+  originalSettings = state.settings;
+  originalSnapshot = state.snapshot;
+  originalHash = state.hash;
+  restoreSafe = state.restoreSafe !== false;
+}
+
+function closeMain() {
+  if (main) {
+    try { main.close(); } catch (e) {}
   }
-})();
+}
+
+module.exports = {
+  __test: { runCheck, ev, setData, navigate, sendCDP, getData, restoreState, setTestState, closeMain },
+};
+
+if (require.main === module) {
+  (async () => {
+    let restoreError;
+    try { await run(); }
+    catch (error) {
+      results.push("fail");
+      console.log(`FAIL ${error.name === "AbortRun" ? "aborted" : "setup"}: ${error.message}`);
+    } finally {
+      if (main) {
+        if (restoreSafe && typeof main.drain === "function") {
+          try {
+            await main.drain(CHECK_DRAIN_MS);
+          } catch (error) {
+            restoreSafe = false;
+            restoreError = error;
+            results.push("fail");
+            console.log(`FAIL drain: ${error.message}`);
+          }
+        }
+        if (originalSettings) {
+          if (!restoreSafe) {
+            restoreError = new Error("pending CDP requests were not drained");
+            results.push("fail");
+            console.log("FAIL restore: skipped because CDP requests were not proven idle");
+          } else {
+            try {
+              await restoreState();
+            } catch (error) {
+              restoreError = error;
+              results.push("fail");
+              console.log(`FAIL restore: ${error.message}`);
+            }
+          }
+        }
+        closeMain();
+      }
+      const pass = results.filter(x => x === "pass").length;
+      const fail = results.filter(x => x === "fail").length;
+      const skip = results.filter(x => x === "skip").length;
+      console.log(`${pass} passed, ${fail} failed, ${skip} skipped`);
+      process.exitCode = fail || restoreError ? 1 : 0;
+    }
+  })();
+}

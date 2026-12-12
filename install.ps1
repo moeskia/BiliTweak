@@ -68,32 +68,10 @@ if ((Test-Path $legacyDir) -and -not (Test-Path $DataDir)) {
 New-Item -ItemType Directory -Force $DataDir | Out-Null         # may live in another user's profile
 $patch = Join-Path $DataDir "app.patch.asar"
 
-$node = Get-Command node -ErrorAction SilentlyContinue
-if ($node) {
-  Write-Host "[install] building patched asar -> $patch"
-  & $node.Source (Join-Path $root "tools\asar-patch.js") --src $asar --out $patch
-  if ($LASTEXITCODE -ne 0) { throw "asar-patch.js failed" }
-} else {
-  $fallback = Join-Path $root "dist\app.patch.asar"
-  if (-not (Test-Path $fallback)) { throw "node not found and dist\app.patch.asar missing; install Node.js or run build.ps1 -Asar" }
-  Write-Host "[install] node not found; using prebuilt dist\app.patch.asar"
-  Copy-Item $fallback $patch -Force
-  # asar-patch.js writes stamp.bin itself; without node, fingerprint the *installed* asar here:
-  # uint64 size, uint64 FILETIME (UTC, 100ns since 1601)
-  $fi = [IO.FileInfo]$asar
-  $stamp = New-Object byte[] 16
-  [BitConverter]::GetBytes([uint64]$fi.Length).CopyTo($stamp, 0)
-  [BitConverter]::GetBytes([uint64]$fi.LastWriteTimeUtc.ToFileTimeUtc()).CopyTo($stamp, 8)
-  [IO.File]::WriteAllBytes((Join-Path $DataDir "stamp.bin"), $stamp)
-}
-
-$dll = Join-Path $root "dist\version.dll"
-if (-not (Test-Path $dll)) { throw "version.dll not built; run build.ps1 first" }
 function Test-BiliDll([string]$Path) {
   if (-not (Test-Path $Path)) { return $false }
   try {
     $s = [IO.File]::ReadAllText($Path, [Text.Encoding]::Unicode)
-    # BiliEnhance is the marker of builds before the rename
     if ($s.Contains("BiliTweak") -or $s.Contains("BiliEnhance")) { return $true }
   } catch {}
   try {
@@ -102,22 +80,75 @@ function Test-BiliDll([string]$Path) {
   } catch { return $false }
 }
 
+function Get-BackupDecision([bool]$BakExists, [bool]$DllExists, [bool]$DllIsOurs, [bool]$SameContent) {
+  if ($DllExists -and -not $DllIsOurs) {
+    if ($BakExists) { if ($SameContent) { return 'keep' } else { return 'conflict' } }
+    return 'backup'
+  }
+  if ($BakExists) { return 'keep' }
+  return 'none'
+}
+
+function Test-BundledPatchMatches([string]$BundledStampPath, [string]$InstalledAsarPath) {
+  $result = [pscustomobject]@{ Ok = $false; Reason = ''; BundledSize = $null; BundledFileTime = $null; InstalledSize = $null; InstalledFileTime = $null }
+  if (-not (Test-Path -LiteralPath $BundledStampPath)) { $result.Reason = 'bundled stamp.bin missing'; return $result }
+  if (-not (Test-Path -LiteralPath $InstalledAsarPath)) { $result.Reason = 'installed app.asar missing'; return $result }
+  $bytes = [IO.File]::ReadAllBytes($BundledStampPath)
+  if ($bytes.Length -ne 16) { $result.Reason = 'bundled stamp.bin is not 16 bytes'; return $result }
+  $fi = [IO.FileInfo]$InstalledAsarPath
+  $result.BundledSize = [BitConverter]::ToUInt64($bytes, 0)
+  $result.BundledFileTime = [BitConverter]::ToUInt64($bytes, 8)
+  $result.InstalledSize = [uint64]$fi.Length
+  $result.InstalledFileTime = [uint64]$fi.LastWriteTimeUtc.ToFileTimeUtc()
+  $result.Ok = ($result.BundledSize -eq $result.InstalledSize -and $result.BundledFileTime -eq $result.InstalledFileTime)
+  if (-not $result.Ok) { $result.Reason = 'bundled patch built for a different client version' }
+  return $result
+}
+
+$node = Get-Command node -ErrorAction SilentlyContinue
+if ($node) {
+  Write-Host "[install] building patched asar -> $patch"
+  & $node.Source (Join-Path $root "tools\asar-patch.js") --src $asar --out $patch
+  if ($LASTEXITCODE -ne 0) { throw "asar-patch.js failed" }
+} else {
+  $fallback = Join-Path $root "dist\app.patch.asar"
+  $bundledStamp = Join-Path $root "dist\stamp.bin"
+  if (-not (Test-Path -LiteralPath $fallback)) { throw "node not found and dist\app.patch.asar missing; install Node.js or run build.ps1 -Asar" }
+  $stampCheck = Test-BundledPatchMatches -BundledStampPath $bundledStamp -InstalledAsarPath $asar
+  if (-not $stampCheck.Ok) {
+    throw ("node not found; prebuilt patch rejected ({0}). Bundled={1}/{2} installed={3}/{4}. Install Node.js or run build.ps1 -Asar against the installed client." -f `
+      $stampCheck.Reason, $stampCheck.BundledSize, $stampCheck.BundledFileTime, $stampCheck.InstalledSize, $stampCheck.InstalledFileTime)
+  }
+  Write-Host "[install] node not found; using verified prebuilt dist\app.patch.asar"
+  Copy-Item -LiteralPath $fallback -Destination $patch -Force
+  Copy-Item -LiteralPath $bundledStamp -Destination (Join-Path $DataDir "stamp.bin") -Force
+}
+
+$dll = Join-Path $root "dist\version.dll"
+if (-not (Test-Path $dll)) { throw "version.dll not built; run build.ps1 first" }
+
 $targetDll = Join-Path $InstallDir "version.dll"
 $targetBak = "$targetDll.bak"
-if (Test-Path $targetBak) {
-  if (Test-BiliDll $targetBak) {
-    Remove-Item $targetBak -Force
-  } else {
-    Write-Host "[install] keeping existing foreign version.dll.bak"
-  }
+
+$bakExists = Test-Path -LiteralPath $targetBak
+if ($bakExists -and (Test-BiliDll $targetBak)) {
+  Remove-Item -LiteralPath $targetBak -Force
+  Write-Host "[install] discarded stale backup created from this mod"
+  $bakExists = $false
 }
-if (Test-Path $targetDll) {
-  if (-not (Test-BiliDll $targetDll)) {
-    Copy-Item $targetDll $targetBak -Force
-    Write-Host "[install] foreign version.dll backed up to version.dll.bak"
-  }
+$dllExists = Test-Path -LiteralPath $targetDll
+$dllIsOurs = $dllExists -and (Test-BiliDll $targetDll)
+$sameContent = $false
+if ($dllExists -and -not $dllIsOurs -and $bakExists) {
+  $sameContent = (Get-FileHash -LiteralPath $targetDll -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $targetBak -Algorithm SHA256).Hash
 }
-Copy-Item $dll $targetDll -Force
+$decision = Get-BackupDecision -BakExists $bakExists -DllExists $dllExists -DllIsOurs $dllIsOurs -SameContent $sameContent
+switch ($decision) {
+  'conflict' { throw "existing version.dll.bak differs from the current foreign version.dll; refusing to overwrite the preserved backup. Move or delete one of them and re-run." }
+  'backup' { Copy-Item -LiteralPath $targetDll -Destination $targetBak -Force; Write-Host "[install] foreign version.dll backed up to version.dll.bak" }
+  'keep' { Write-Host "[install] keeping existing foreign version.dll.bak" }
+}
+Copy-Item -LiteralPath $dll -Destination $targetDll -Force
 
 # Repair shortcuts whose Chinese target was corrupted to question marks.
 $shell = New-Object -ComObject WScript.Shell
