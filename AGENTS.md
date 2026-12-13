@@ -157,6 +157,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 - **设置导航高亮**：「增强设置」不在 Vue 的 catalog 列表中，因此按滚动位置自行判断当前区块，并通过 `nav.settings_catalog.bila-ours-active` 抑制原生高亮。
 - **asar 重建**：重算 offset（4 字节对齐），保留 `unpacked` / `executable` 标记，丢弃 `integrity`（该客户端版本未启用完整性校验）。
 - **广告判定只看字段**（`goto`、`card_goto`、`card_type`、`is_ad`、`business_info`、`business_mark`），不按标题判定，以免误伤正常视频；其中带 `business_info.archive.aid` 的广告项属于商业推广视频，由 `filterPromotedVideos` 独立控制，其他广告仍由 `filterFeedAds` 控制。
+- **广告卡片占位**：DOM 清理先定位 `.bili-video-card`，仅在直接父级为搜索页 `.video-list-item` 或首页 `.app_home--video-item` 且只包含该卡片时隐藏外层，否则隐藏卡片本身；通过 `bila-ad-hidden` class 管理隐藏状态，每轮清理移除已复用为普通结果的标记，关闭 `hidePageAds` 时清除全部标记。搜索页 CSS 只折叠直接包含 `.picture-ad-card` 的网格项，避免广告子元素造成普通视频误隐藏。
 - **热补丁**：客户端自带的 `UpdateService` 在启动时拉取补丁列表（`main.log` 中的 `Patch info`），命中分桶后从 `https://dl.hdslb.com/mobile/pack/bili_win/<jobId>/` 下载 zip，解压到 `%APPDATA%\bilibili\resource\<hash>.asar`，界面版本随之变化（`resource\.version`）。这条链路不经过 electron-updater 和更新 IPC，因此 `updater.js` 在 Node `http`/`https` 与 Electron `net` 层按 URL 拦截。已下载的补丁不会被删除，开启 `disableUpdate` 只阻止之后的补丁。
 - **已知无害日志**：`addScriptToEvaluateOnNewDocument failed: target closed`，来自一闪而过的 splash 窗口。
 - **空降助手服务器列表**：启动时（开窗口的主进程、`sponsorBlock` 开启时）依次尝试两个源（GitHub 主源、国内镜像备源），用 `electron.net` 拉取，成功后缓存原始 JSON 到 `sb-servers.json` 并广播 `bilitweak/sbServersChange`；失败且无缓存时回退内置列表。服务器列表和匿名弹幕响应体各限制 256KB。`sbServer` 只做 https origin 格式校验，列表归属由 inject 的 `currentServer()` 判断（不在列表中按首项处理）。设置面板在服务器下拉框下方显示列表来源与节点数。
@@ -204,7 +205,7 @@ node tools/cdp-screenshot.js docs/out.png
 
 ## 已知范围
 
-- 已覆盖：首页推荐流、首页运营位、播放页右栏、播放器浮层、评论区推广（JSON 层）。
+- 已覆盖：首页推荐流、首页运营位、搜索结果中已识别的广告卡片及其占位（DOM/CSS 层）、播放页右栏、播放器浮层、评论区推广（JSON 层）。
 - 未覆盖：直播页、动态页的推广位。
 - 未实测：评论区推广的数据形状（未登录时评论组件不发请求）；推荐流中直播/番剧卡片的形状（该版本 feed 中未观察到）。
 - 评论区是 Shadow DOM（`<bili-comments>`），普通 CSS 无法穿透，只能在 JSON 层过滤。

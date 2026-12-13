@@ -338,3 +338,203 @@ test("disabling a muted category immediately restores the previous mute state", 
     assert.equal(fixture.state.mute, null);
   }
 });
+
+function dom() {
+  const byId = new Map();
+  const nodes = [];
+  const matchesSelector = (node, selector) => {
+    const trimmed = selector.trim();
+    if (trimmed === "[data-report^='business']") return String(node.getAttribute("data-report") || "").startsWith("business");
+    if (!trimmed.startsWith(".")) return false;
+    const classes = trimmed.slice(1).split(".");
+    return classes.every((name) => node.classList.contains(name));
+  };
+  const el = (classes = "") => {
+    const node = { className: classes, style: {}, children: [], parentElement: null, id: "", textContent: "", attributes: {} };
+    nodes.push(node);
+    node.classList = {
+      contains(name) { return node.className.split(/\s+/).includes(name); },
+      add(name) { if (!this.contains(name)) node.className = (node.className + " " + name).trim(); },
+      remove(name) { node.className = node.className.split(/\s+/).filter((value) => value !== name).join(" "); },
+    };
+    node.getAttribute = (name) => node.attributes[name] ?? null;
+    node.setAttribute = (name, value) => { node.attributes[name] = String(value); };
+    node.matches = (selector) => selector.split(",").some((part) => matchesSelector(node, part));
+    node.closest = (selector) => {
+      for (let current = node; current; current = current.parentElement) if (current.matches(selector)) return current;
+      return null;
+    };
+    node.appendChild = (child) => { child.parentElement = node; node.children.push(child); if (child.id) byId.set(child.id, child); return child; };
+    node.querySelectorAll = (selector) => nodes.filter((candidate) => {
+      for (let current = candidate.parentElement; current; current = current.parentElement) {
+        if (current === node) return candidate.matches(selector);
+      }
+      return false;
+    });
+    node.remove = () => {
+      if (node.parentElement) node.parentElement.children = node.parentElement.children.filter((child) => child !== node);
+      node.parentElement = null;
+      if (node.id) byId.delete(node.id);
+    };
+    return node;
+  };
+  const documentElement = el("html");
+  const head = el("head");
+  const body = el("body");
+  documentElement.appendChild(head);
+  documentElement.appendChild(body);
+  const connected = (node) => {
+    for (let current = node; current; current = current.parentElement) if (current === documentElement) return true;
+    return false;
+  };
+  return {
+    el,
+    document: {
+      head,
+      documentElement,
+      body,
+      getElementById: (id) => byId.get(id) || null,
+      createElement: () => el(""),
+      querySelectorAll: (selector) => nodes.filter((node) => connected(node) && node.matches(selector)),
+    },
+  };
+}
+
+function sweep(classes, hidePageAds = true) {
+  const { el, document } = dom();
+  const nodes = classes.map((cls) => el(cls));
+  for (let index = 0; index + 1 < nodes.length; index++) nodes[index].appendChild(nodes[index + 1]);
+  document.body.appendChild(nodes[0]);
+  const { load } = modules({ document });
+  const cfg = load("inject/config").cfg;
+  cfg.hidePageAds = hidePageAds;
+  const styles = load("inject/styles");
+  styles.sweepAds();
+  return { nodes, cfg, styles, document, el };
+}
+
+function displayOn(css) {
+  const out = [];
+  for (const part of css.split("}")) {
+    const brace = part.indexOf("{");
+    if (brace < 0 || !/display\s*:\s*none/.test(part.slice(brace + 1))) continue;
+    const head = part.slice(0, brace);
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index < head.length; index++) {
+      const ch = head[index];
+      if (ch === "(" || ch === "[") depth++;
+      else if (ch === ")" || ch === "]") depth--;
+      else if (ch === "," && depth === 0) { out.push(head.slice(start, index).trim()); start = index + 1; }
+    }
+    out.push(head.slice(start).trim());
+  }
+  return out.filter(Boolean);
+}
+
+test("sweepAds hides the search grid wrapper, not only the inner video card", () => {
+  const { nodes: [wrapper, card] } = sweep(["video-list-item", "bili-video-card", "bili-video-card__info--ad"]);
+  assert.equal(wrapper.classList.contains("bila-ad-hidden"), true);
+  assert.equal(card.classList.contains("bila-ad-hidden"), false);
+  assert.equal(wrapper.style.display, undefined);
+});
+
+test("sweepAds prefers the home video-item wrapper over the inner card", () => {
+  const { nodes: [wrapper, card] } = sweep(["app_home--video-item", "bili-video-card", "bili-video-card__info--ad"]);
+  assert.equal(wrapper.classList.contains("bila-ad-hidden"), true);
+  assert.equal(card.classList.contains("bila-ad-hidden"), false);
+});
+
+test("sweepAds hides only the card when its parent is not a single-card wrapper", () => {
+  const { nodes: [wrapper, container, card] } = sweep([
+    "video-list-item", "video-container", "bili-video-card", "bili-video-card__info--ad",
+  ]);
+  assert.equal(wrapper.classList.contains("bila-ad-hidden"), false);
+  assert.equal(container.classList.contains("bila-ad-hidden"), false);
+  assert.equal(card.classList.contains("bila-ad-hidden"), true);
+});
+
+test("sweepAds does not hide other cards in a shared list wrapper", () => {
+  const { el, document } = dom();
+  const wrapper = el("video-list-item");
+  const normalCard = el("bili-video-card");
+  const adCard = el("bili-video-card");
+  const marker = el("banner-card");
+  document.body.appendChild(wrapper);
+  wrapper.appendChild(normalCard);
+  wrapper.appendChild(adCard);
+  adCard.appendChild(marker);
+  const { load } = modules({ document });
+  load("inject/config").cfg.hidePageAds = true;
+  load("inject/styles").sweepAds();
+  assert.equal(wrapper.classList.contains("bila-ad-hidden"), false);
+  assert.equal(normalCard.classList.contains("bila-ad-hidden"), false);
+  assert.equal(adCard.classList.contains("bila-ad-hidden"), true);
+});
+
+test("sweepAds matches only declared ad markers and does not hide generic list wrappers", () => {
+  const { nodes: [wrapper, marker], document } = sweep(["video-list-item", "banner-card"]);
+  assert.equal(wrapper.classList.contains("bila-ad-hidden"), false);
+  assert.equal(marker.classList.contains("bila-ad-hidden"), true);
+  marker.className = "ordinary-placeholder";
+  assert.deepEqual(document.querySelectorAll(".bili-video-card__info--ad,.banner-card,[data-report^='business']"), []);
+  marker.setAttribute("data-report", "business.search");
+  assert.deepEqual(document.querySelectorAll("[data-report^='business']"), [marker]);
+  marker.setAttribute("data-report", "normal.card");
+  assert.deepEqual(document.querySelectorAll("[data-report^='business']"), []);
+});
+
+test("sweepAds uses the home item fallback for ad markers outside video cards", () => {
+  const { nodes: [homeItem, marker] } = sweep(["app_home--video-item", "banner-card"]);
+  assert.equal(homeItem.classList.contains("bila-ad-hidden"), true);
+  assert.equal(marker.classList.contains("bila-ad-hidden"), false);
+});
+
+test("sweepAds clears a reused host after its ad marker is removed", () => {
+  const { nodes: [wrapper, card], styles, el } = sweep([
+    "video-list-item", "bili-video-card", "bili-video-card__info--ad",
+  ]);
+  assert.equal(wrapper.classList.contains("bila-ad-hidden"), true);
+  card.remove();
+  const normalCard = el("bili-video-card");
+  normalCard.appendChild(el("ordinary-video-info"));
+  wrapper.appendChild(normalCard);
+  styles.sweepAds();
+  assert.equal(wrapper.classList.contains("bila-ad-hidden"), false);
+  assert.equal(normalCard.classList.contains("bila-ad-hidden"), false);
+});
+
+test("sweepAds clears marked hosts immediately when hidePageAds is turned off", () => {
+  const { nodes: [wrapper], cfg, styles } = sweep(["video-list-item", "bili-video-card", "bili-video-card__info--ad"]);
+  assert.equal(wrapper.classList.contains("bila-ad-hidden"), true);
+  cfg.hidePageAds = false;
+  styles.sweepAds();
+  assert.equal(wrapper.classList.contains("bila-ad-hidden"), false);
+});
+
+test("applyStyles keeps ad selectors separate and narrowly collapses search ad cards", () => {
+  const { document } = dom();
+  const { load } = modules({ document });
+  const { cfg } = load("inject/config");
+  cfg.hidePageAds = true;
+  const { applyStyles } = load("inject/styles");
+  applyStyles();
+
+  const style = document.getElementById("bila-ad-style");
+  assert.ok(style, "ad style element should be present");
+  const selectors = displayOn(style.textContent);
+  const adClasses = [".ad-area", ".picture-ad-card", ".ad-floor", ".bili-ad", ".popup-ad"];
+  for (const base of adClasses) assert.ok(selectors.includes(base), base + " must remain a top-level selector");
+
+  assert.ok(selectors.includes(".video-list-item:has(> .picture-ad-card)"), "only direct search ad cards should collapse");
+  assert.ok(selectors.includes(".bila-ad-hidden"), "marked card wrappers should be hidden while filtering is enabled");
+  assert.match(
+    style.textContent,
+    /\.ad-area,\.picture-ad-card,\.ad-floor,\.bili-ad,\.popup-ad\{display:none!important\}\s*\.video-list-item:has\(> \.picture-ad-card\)\{display:none!important\}/,
+    "the :has() rule must be separate from the existing ad selector rule"
+  );
+
+  cfg.hidePageAds = false;
+  applyStyles();
+  assert.equal(document.getElementById("bila-ad-style"), null);
+});

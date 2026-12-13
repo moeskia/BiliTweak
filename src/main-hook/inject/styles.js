@@ -90,6 +90,8 @@ const CSS_SPONSOR = `
 
 const CSS_ADS = `
 .ad-area,.picture-ad-card,.ad-floor,.bili-ad,.popup-ad{display:none!important}
+.video-list-item:has(> .picture-ad-card){display:none!important}
+.bila-ad-hidden{display:none!important}
 `;
 
 const CSS_GAME = `
@@ -140,12 +142,25 @@ const AD_SELECTOR = [
 ].join(",");
 
 function sweepAds() {
-  if (!cfg.hidePageAds) return;
   try {
-    document.querySelectorAll(AD_SELECTOR).forEach((n) => {
-      const host = n.closest(".bili-video-card") || n.closest(".app_home--video-item") || n;
-      if (host) host.style.display = "none";
+    const hosts = new Set();
+    if (cfg.hidePageAds) {
+      document.querySelectorAll(AD_SELECTOR).forEach((n) => {
+        const card = n.closest(".bili-video-card");
+        let host = n.closest(".app_home--video-item") || n;
+        if (card) {
+          host = card;
+          const parent = card.parentElement;
+          if (parent && parent.matches(".video-list-item,.app_home--video-item") &&
+              parent.querySelectorAll(".bili-video-card").length === 1) host = parent;
+        }
+        if (host) hosts.add(host);
+      });
+    }
+    document.querySelectorAll(".bila-ad-hidden").forEach((n) => {
+      if (!hosts.has(n)) n.classList.remove("bila-ad-hidden");
     });
+    hosts.forEach((n) => n.classList.add("bila-ad-hidden"));
   } catch (e) {}
 }
 
