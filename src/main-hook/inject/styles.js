@@ -65,6 +65,9 @@ html[data-font^="sysfont_"] .bila-enhance textarea[data-bila="custom-css"],
 .bila-enhance .bila-inline{display:flex;align-items:center;gap:8px}
 .bila-enhance .bila-inline [data-bila-status]:empty{display:none}
 .bila-enhance [data-bila-status]{font-size:12px}
+.bila-enhance .bila-enhance-title{display:flex;align-items:center;gap:12px}
+.bila-enhance .bila-project-link{display:inline-flex;align-items:center;gap:6px;color:var(--text2);font-size:14px;font-weight:400;text-decoration:none}
+.bila-enhance .bila-project-link:hover{color:var(--brand_pink,#fb7299)}
 .bila-enhance.bila-narrow .bila-block-grid,
 .bila-enhance.bila-narrow .bila-number-row,
 .bila-enhance.bila-narrow .bila-toggle-grid{grid-template-columns:1fr}

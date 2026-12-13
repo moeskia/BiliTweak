@@ -141,6 +141,50 @@ test("font broadcasts refresh windows without a settings panel and allow restori
   assert.equal(currentFont, "native");
 });
 
+test("project link opens the default browser through the native bridge without page navigation", async () => {
+  const calls = [];
+  let click;
+  let failure = null;
+  const warnings = [];
+  const section = {
+    classList: { toggle() {} },
+    clientWidth: 800,
+    addEventListener() {},
+    querySelector(selector) {
+      assert.equal(selector, ".bila-project-link");
+      return { addEventListener(type, listener) { assert.equal(type, "click"); click = listener; } };
+    },
+  };
+  const overrides = {
+    [path.join(root, "shared/settings-schema.js")]: { SETTINGS: [], GROUPS: [] },
+    [path.join(root, "inject/config.js")]: { bridge: () => ({
+      async callNative(...args) {
+        calls.push(args);
+        if (failure) throw failure;
+      },
+    }) },
+    [path.join(root, "inject/styles.js")]: {},
+    [path.join(root, "inject/page.js")]: {},
+    [path.join(root, "inject/sponsorblock.js")]: {},
+  };
+  const { load } = modules({
+    document: { createElement: () => section },
+    console: { warn: (...args) => warnings.push(args) },
+  }, overrides, { "inject/settings-panel": ["buildEnhanceSection"] });
+  load("inject/settings-panel").testing.buildEnhanceSection();
+  for (const rejects of [false, true]) {
+    failure = rejects ? new Error("native open failed") : null;
+    let prevented = false;
+    let stopped = false;
+    await click({ preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } });
+    assert.equal(prevented, true);
+    assert.equal(stopped, true);
+    assert.deepEqual(calls.at(-1), ["window/openInBrowser", "https://github.com/moeskia/BiliTweak"]);
+  }
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0][1], failure);
+});
+
 function panel() {
   const inputs = new Map();
   const section = {
