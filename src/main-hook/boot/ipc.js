@@ -6,6 +6,7 @@ const { cfg, saveCfg, publicCfg, broadcast, applySettingsPayload } = require("./
 const { log } = require("./log");
 const { augmentFonts, isSysFont } = require("./fonts");
 const { info } = require("./sb-servers");
+const { showCommentImageMenu } = require("./comment-image");
 
 let electron;
 
@@ -107,6 +108,7 @@ function wrapAsyncHandler(channel, listener) {
   return async function (event, ...args) {
     try {
       quit.record(channel);
+      if (channel === "bilitweak/showCommentImageMenu") return showCommentImageMenu(electron, event, args[0]);
       const hit = interceptCall(channel, args);
       if (hit) return hit.value;
       const result = await listener.apply(this, [event].concat(args));
@@ -179,6 +181,7 @@ function install(electronValue) {
   ipcMain.on = function (channel, listener) {
     return originalOn(channel, wrapSyncHandler(channel, listener));
   };
+  originalHandle("bilitweak/showCommentImageMenu", wrapAsyncHandler("bilitweak/showCommentImageMenu", function () {}));
 }
 
 module.exports = { install };

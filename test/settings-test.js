@@ -201,6 +201,7 @@ function makeIpc(opts) {
     "./fonts": fontsMod,
     "./sb-servers": { info: function () { return { servers: [], source: "x" }; } },
     "./quit": { record: function () {}, install: function () {} },
+    "./comment-image": { showCommentImageMenu: opts.showCommentImageMenu || function () { return true; } },
     "https": opts.https || { get: function () { throw new Error("https not stubbed"); } },
   });
   mod.install(electron);
@@ -220,6 +221,21 @@ test("ipc: store/setData resolves true on success", async function () {
   ctx.electron.ipcMain.handle("store/setData", function () { return true; });
   const wrapped = ctx.handlers.handle.get("store/setData");
   assert.strictEqual(await wrapped({}, "bilitweak.settings", { disableUpdate: true }), true);
+});
+
+test("ipc: comment image menu has a registered dedicated async handler", async function () {
+  let called = null;
+  const ctx = makeIpc({ showCommentImageMenu: function (electron, event, url) {
+    called = [electron, event, url];
+    return Promise.resolve(true);
+  } });
+  const wrapped = ctx.handlers.handle.get("bilitweak/showCommentImageMenu");
+  const event = { sender: {} };
+  assert.equal(typeof wrapped, "function");
+  assert.equal(await wrapped(event, "https://i0.hdslb.com/bfs/reply/a.jpg"), true);
+  assert.equal(called[0], ctx.electron);
+  assert.equal(called[1], event);
+  assert.equal(called[2], "https://i0.hdslb.com/bfs/reply/a.jpg");
 });
 
 test("ipc: setSystemFont sysfont write failure rolls back and does not broadcast", async function () {

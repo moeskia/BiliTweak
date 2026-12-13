@@ -7,6 +7,7 @@ const config = require("./config");
 require("./hooks").install();
 require("./live").install();
 require("./share").install();
+require("./comment-images").install();
 require("./styles").applyStyles();
 require("./settings-panel").install();
 const sponsorblock = require("./sponsorblock");
