@@ -12,6 +12,13 @@ html[data-font^="sysfont_"] input,
 html[data-font^="sysfont_"] textarea,
 html[data-font^="sysfont_"] button,
 html[data-font^="sysfont_"] select{font-family:var(--bila-sysfont)!important}
+.v_gallery .v_gallery--screen--pic[data-bila-image-tools]{transform:translate3d(-50%,-50%,0) var(--bila-image-transform,translate(0,0) rotate(0) scale(1))!important;transform-origin:center!important;transition:none!important;cursor:grab!important}
+.v_gallery .v_gallery--screen--pic[data-bila-dragging]{cursor:grabbing!important}
+.v_gallery .bila-comment-image-tools{position:absolute;left:50%;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:8px 10px;border:1px solid rgba(255,255,255,.18);border-radius:10px;background:rgba(24,24,28,.82);backdrop-filter:blur(12px);color:#fff;font:inherit;box-shadow:0 2px 12px rgba(0,0,0,.25);z-index:974;user-select:none;transform:translateX(-50%)}
+.v_gallery .bila-comment-image-tools[hidden]{display:none!important}
+.v_gallery .bila-comment-image-tools button{min-width:34px;height:32px;padding:0 9px;border:0;border-radius:6px;background:rgba(255,255,255,.12);color:inherit;font:inherit;font-weight:600;cursor:pointer}
+.v_gallery .bila-comment-image-tools button:disabled{opacity:.5;cursor:default}
+.v_gallery .bila-comment-image-tools button:enabled:hover{background:rgba(255,255,255,.22)}
 .bila-enhance .bila-dropdown{position:relative;display:block;width:240px;max-width:100%}
 .bila-enhance .bila-dropdown:has([data-bila="cdn-host"]){width:260px;max-width:100%}
 .bila-enhance .bila-dropdown input[data-bila="cdn-host"]{width:100%;box-sizing:border-box;padding:0 30px 0 10px;color:var(--text2);text-overflow:ellipsis}

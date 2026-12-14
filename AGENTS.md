@@ -47,7 +47,7 @@ BiliTweak 通过 `version.dll` 代理注入增强哔哩哔哩 Windows PC 客户�
 | [src/dll/version_proxy.cpp](src/dll/version_proxy.cpp) | 1 | 导出转发、IAT hook、指纹校验、写 `dll.log` |
 | [src/dll/version.def](src/dll/version.def) | 1 | 17 个导出别名（避免与 `winver.h` 原型冲突） |
 | [src/main-hook/boot/](src/main-hook/boot/) | 2 | 主进程模块：`index.js`（启动顺序）、`log.js`、`settings.js`、`fonts.js`、`version.js`、`updater.js`、`sb-servers.js`（空降助手服务器列表）、`comment-image.js`（评论图片下载）、`ipc.js`、`inject.js`、`quit.js`（退出诊断） |
-| [src/main-hook/inject/](src/main-hook/inject/) | 3 | 页面模块：`index.js`（初始化顺序）、`config.js`、`feed.js`、`comments.js`、`comment-images.js`（评论图片右键菜单）、`api.js`、`live.js`、`hooks.js`、`share.js`、`styles.js`、`page.js`、`sponsorblock.js`、`settings-panel.js`、`driver.js` |
+| [src/main-hook/inject/](src/main-hook/inject/) | 3 | 页面模块：`index.js`（初始化顺序）、`config.js`、`feed.js`、`comments.js`、`comment-images.js`（评论图片查看器与右键菜单）、`api.js`、`live.js`、`hooks.js`、`share.js`、`styles.js`、`page.js`、`sponsorblock.js`、`settings-panel.js`、`driver.js` |
 | [src/main-hook/shared/](src/main-hook/shared/) | 共享 | 纯 JS 共享模块：`settings-schema.js` 统一配置默认值、校验、对外可见性与面板控件描述 |
 | [tools/build-hooks.js](tools/build-hooks.js) | 构建 | CommonJS 小打包器 + 语法检查 |
 | [tools/asar-patch.js](tools/asar-patch.js) | 构建 | 读取原 asar，加入两个 hook 文件，在入口前插入 `require`，生成补丁 asar 与 `stamp.bin` |
@@ -207,11 +207,13 @@ node tools/cdp-screenshot.js docs/out.png
 
 ## 已知范围
 
-- 已覆盖：首页推荐流、首页运营位、搜索结果中已识别的广告卡片及其占位（DOM/CSS 层）、播放页右栏、播放器浮层、评论区推广（JSON 层）和评论图片 / 图片预览右键保存。
+- 已覆盖：首页推荐流、首页运营位、搜索结果中已识别的广告卡片及其占位（DOM/CSS 层）、播放页右栏、播放器浮层、评论区推广（JSON 层）和评论图片缩放 / 旋转 / 平移查看及图片预览右键保存。
 - 未覆盖：直播页、动态页的推广位。
 - 未实测：评论区推广的数据形状（未登录时评论组件不发请求）；推荐流中直播/番剧卡片的形状（该版本 feed 中未观察到）。
 - 评论区是 Shadow DOM（`<bili-comments>`），普通 CSS 无法穿透，只能在 JSON 层过滤。
-- 评论图片由 Shadow DOM 事件路径识别（含独立回复详情 / 对话面板）；客户端画廊大图是 `.v_gallery .v_gallery--screen--pic` 的 CSS 背景，直接读取当前背景地址，不依赖之前点击过哪张缩略图，切图后仍有效。页面优先使用自身的原生桥，缺失或不可调用时尝试同源父页面；均不可用时不拦截原右键事件。下载前剥除 `@` 缩略图后缀及常见查询变换参数，移除图片 CDN 主机的 `pre-` 前缀，不重新编码；接受图片响应类型与 URL 扩展名不一致的原图，按响应类型建议文件扩展名（兼容 JPEG / BMP MIME 别名，原图本身为 AVIF 时仍保存 AVIF；无类型时沿用已知图片扩展名，否则使用 `.img`）。主进程使用 Electron 原生菜单，通过 `electron.net.request` 及所属窗口的网络会话下载以沿用代理设置，仅接受 `bilibili.com` / `hdslb.com` HTTPS 主机及其子域的 `/bfs/` 图片，逐次校验重定向（最多 4 次）；单次请求超时 15 秒，单张图片下载上限 20 MiB。下载完成后才显示附属于客户端窗口的另存为对话框，取消不写文件；保存时先写同目录内独立短文件名的临时文件再替换目标文件。
+- 评论图片由 Shadow DOM 事件路径识别（含独立回复详情 / 对话面板）。单击打开原生 `.v_gallery` 预览，支持滚轮缩放、拖动平移、Shift+滚轮横向平移、Alt+滚轮旋转及 `+` / `-` 缩放、`R` 顺时针旋转 90°、`0` 重置。客户端在 `document` 捕获阶段阻止滚轮事件传播，因此在 `window` 捕获阶段只处理当前画廊内的手势。`.v_gallery--screen` 可纵向滚动时保留原生滚轮浏览，Ctrl+滚轮仍可缩放。原生遮罩、关闭按钮、`Esc` 关闭和方向键切图不被拦截。
+- 底部工具栏继承客户端字体，随原生控件显隐，缩略图可见时位于其上方。Vue 切图时保留工具栏，主图缺失期间禁用按钮，新图加载后重绑并重置。画廊关闭或祖先容器卸载时清理监听。
+- 评论图片右键保存直接读取 `.v_gallery .v_gallery--screen--pic` 当前 CSS 背景地址，不依赖之前点击过哪张缩略图，切图后仍有效。页面优先使用自身的原生桥，缺失或不可调用时尝试同源父页面，均不可用时不拦截原右键事件。下载前剥除 `@` 缩略图后缀及常见查询变换参数，移除图片 CDN 主机的 `pre-` 前缀，不重新编码。接受图片响应类型与 URL 扩展名不一致的原图，按响应类型建议文件扩展名（兼容 JPEG / BMP MIME 别名，原图本身为 AVIF 时仍保存 AVIF，无类型时沿用已知图片扩展名，否则使用 `.img`）。主进程使用 Electron 原生菜单，通过 `electron.net.request` 及所属窗口的网络会话下载以沿用代理设置，仅接受 `bilibili.com` / `hdslb.com` HTTPS 主机及其子域的 `/bfs/` 图片，逐次校验重定向（最多 4 次）。单次请求超时 15 秒，单张图片下载上限 20 MiB。下载完成后才显示附属于客户端窗口的另存为对话框，取消不写文件，保存时先写同目录内独立短文件名的临时文件再替换目标文件。
 - `cdnHost` 仅改写在线播放请求的 playurl JSON（UGC、番剧 `pgc/player/web(/v2)`、`pgc/player/api`、课程 `pugv`、`ogv/player/playview`；DASH 与 `durl`），保留原地址作备用线路；下载功能不在覆盖范围内。番剧与课程接口只做了字段级适配，未经实测。
 - `blockTelemetry` 只拦截 fetch/XHR/sendBeacon 发往 `data.bilibili.com/v2/log/` 与 `polaris_web_conf/` 的请求，不拦截 `<script>` 加载的 SDK，也不拦截观看历史心跳 `/x/click-interface/web/heartbeat`。
 - `stealthLive` 仅作用于直播窗口，拦截 `roomEntryAction` 与 `x25Kn/X` 并匿名连接弹幕；不拦截 `x25Kn/E` 和 `getInfoByUser` 入场效果，发送弹幕或礼物仍会暴露身份。
